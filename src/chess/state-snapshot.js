@@ -117,11 +117,23 @@ export function serializeEngineState(engine) {
   };
 }
 
+const VALID_PIECE_TYPES = new Set(['P', 'N', 'B', 'R', 'Q', 'K']);
+
+function normalizePlayerIndex(value) {
+  return value === 0 || value === 1 || value === 2 ? value : 0;
+}
+
 export function deserializeEngineState(engine, data) {
-  engine.board = data.board.map((c) => (c ? { type: c.type, owner: c.owner } : null));
-  engine.turn = data.turn;
-  engine.eliminated = [...data.eliminated];
-  engine.winner = data.winner;
+  engine.board = Array.from({ length: 96 }, (_, i) => {
+    const c = data.board?.[i];
+    if (!c) return null;
+    const owner = c.owner === 0 || c.owner === 1 || c.owner === 2 || c.owner === 3 ? c.owner : 0;
+    const type = VALID_PIECE_TYPES.has(c.type) ? c.type : 'P';
+    return { type, owner };
+  });
+  engine.turn = normalizePlayerIndex(data.turn);
+  engine.eliminated = [0, 1, 2].map((i) => !!data.eliminated?.[i]);
+  engine.winner = data.winner === 0 || data.winner === 1 || data.winner === 2 ? data.winner : null;
   engine.drawReason = data.drawReason ?? null;
   engine.variant = isValidVariant(data.variant) ? data.variant : 'classic';
   engine.castling = data.castling.map((c) => ({ K: c.K, Q: c.Q }));
