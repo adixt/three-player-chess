@@ -737,3 +737,61 @@ test('P2P room shows invite QR code, gates start with ready lobby and supports v
   await expect(guest.locator('#moveCount')).toHaveText('0 ruchów');
   await expect(host.locator('#takebackOfferBar')).toBeHidden();
 });
+
+test('AI strategy selector switches to BRS and Anti-Leader and bot responds cleanly from single worker', async ({ page }) => {
+  await page.locator('[data-toggle-kind="2"]').click();
+  await page.locator('#aiLevelSlider').fill('2');
+  await page.locator('#aiStrategySelect').selectOption('brs');
+  await expect(page.locator('#aiStrategySelect')).toHaveValue('brs');
+  expect(page.workers()).toHaveLength(1);
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 20);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+
+  await page.locator('#aiStrategySelect').selectOption('anti-leader');
+  await expect(page.locator('#aiStrategySelect')).toHaveValue('anti-leader');
+});
+
+test('Rosette Trainer loads puzzles, shows hints, validates moves, persists progress and restores live game', async ({ page }) => {
+  await useHumanSeats(page);
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+
+  await page.locator('#openTrainerBtn').click();
+  await expect(page.locator('#trainerBar')).toBeVisible();
+  await expect(page.locator('#statusBanner')).toBeHidden();
+  await expect(page.locator('#rosetteBtn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#trainerProgressBadge')).toHaveText('0/6');
+
+  // Podpowiedź poziom 1 (tekst), następnie poziom 2 (strzałka na planszy)
+  await page.locator('#trainerHintBtn').click();
+  await expect(page.locator('#trainerFeedback')).toContainText('Podpowiedź:');
+  await page.locator('#trainerHintBtn').click();
+  await expect(page.locator('#trainerFeedback')).toContainText('c3 → k7');
+  await expect(page.locator('.engine-hint-layer line')).toHaveCount(1);
+
+  // Błędny ruch (c3 -> c4) zostaje cofnięty
+  await clickSquare(page, 18);
+  await clickSquare(page, 26);
+  await expect(page.locator('#trainerFeedback')).toHaveClass(/wrong/);
+
+  // Poprawne rozwiązanie (c3 -> k7#) zalicza zadanie i zwiększa licznik postępu
+  await clickSquare(page, 18);
+  await clickSquare(page, 41);
+  await expect(page.locator('#trainerFeedback')).toHaveClass(/solved/);
+  await expect(page.locator('#trainerProgressBadge')).toHaveText('1/6');
+
+  // Wyjście z treningu przywraca bieżącą partię bez utraty ruchu
+  await page.locator('#exitTrainerBtn').click();
+  await expect(page.locator('#trainerBar')).toBeHidden();
+  await expect(page.locator('#statusBanner')).toBeVisible();
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+  await expect(page.locator('#rosetteBtn')).toHaveAttribute('aria-pressed', 'false');
+
+  // Postęp treningu utrzymuje się po odświeżeniu strony
+  await page.reload();
+  await expect(page.locator('#trainerProgressBadge')).toHaveText('1/6');
+});

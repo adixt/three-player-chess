@@ -508,3 +508,50 @@ test('custom time control awards elimination bonus on resign and checkmate', () 
   assert.equal(status.clocksMs[2], 210_000);
   assert.ok(h.messages.some((m) => m.includes('+30s bonusu za eliminację')));
 });
+
+test('AI strategy updates, validates, serializes to guests and clears bot cache on reset', () => {
+  let cleared = 0;
+  let lastScheduledCfg = null;
+  const engine = new Chess3Engine(graph);
+  const board = { render() {}, rotate() {}, clearSelection() {}, clearAnnotations() {} };
+  const promotion = { open() {}, close() {}, isOpen: () => false };
+  const synced = [];
+  const view = {
+    renderStatus() {}, updateClock() {}, isAutoRotateEnabled: () => false,
+    playTone() {}, onSystemMessage() {}, onTimeout() {}, onResign() {},
+    syncControls(...args) { synced.push(args); },
+  };
+  const game = createGameController({
+    engine, board, promotion, view,
+    botFactory: () => ({
+      isThinking: () => false,
+      schedule(_owner, cfg) { lastScheduledCfg = cfg; },
+      cancel() {},
+      clearCache() { cleared++; },
+    }),
+    network: {
+      status: () => ({ online: false, selfId: 'a', hostId: 'a', peerCount: 1, code: '', relay: 'auto' }),
+      isHost: () => true,
+      broadcast() {},
+      onMove() {},
+    },
+  });
+
+  assert.equal(game.aiStrategy, 'paranoid');
+  assert.equal(game.changeAIStrategy('invalid-strategy'), false);
+  assert.equal(game.changeAIStrategy('brs'), true);
+  assert.equal(game.aiStrategy, 'brs');
+  assert.equal(game.serialize().aiStrategy, 'brs');
+
+  game.seats = [botSeat(), humanSeat('local', 'B'), humanSeat('local', 'C')];
+  game.maybeTriggerBot();
+  assert.equal(lastScheduledCfg.strategy, 'brs');
+
+  game.reset();
+  assert.equal(cleared, 1);
+
+  const guest = makeHarness({ online: true, selfId: 'b', isHost: false });
+  guest.game.sync({ ...game.serialize(), aiStrategy: 'anti-leader' });
+  assert.equal(guest.game.aiStrategy, 'anti-leader');
+  assert.equal(synced.at(-1)[3], 'brs');
+});

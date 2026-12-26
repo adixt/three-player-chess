@@ -24,31 +24,69 @@ const ELIM_KEYS = Array.from({ length: 3 }, () => nextRand64());
 const CASTLE_KEYS = Array.from({ length: 6 }, () => nextRand64());
 const EP_KEYS = Array.from({ length: 3 }, () => Array.from({ length: 96 }, () => nextRand64()));
 const VARIANT_KEYS = Array.from({ length: 3 }, () => nextRand64());
+const PERSPECTIVE_OWNER_KEYS = Array.from({ length: 3 }, () => nextRand64());
+const STRATEGY_INDEX = { paranoid: 0, 'anti-leader': 1, brs: 2 };
+const PERSPECTIVE_STRATEGY_KEYS = Array.from({ length: 3 }, () => nextRand64());
+
+export function pieceHashKey(owner, type, sq) {
+  if ((owner !== 0 && owner !== 1 && owner !== 2 && owner !== 3) || sq < 0 || sq >= 96) return 0n;
+  const typeIdx = PIECE_INDEX[type];
+  if (typeIdx === undefined) return 0n;
+  return PIECE_KEYS[owner][typeIdx][sq];
+}
+
+export function turnHashKey(turn) {
+  return turn === 0 || turn === 1 || turn === 2 ? TURN_KEYS[turn] : 0n;
+}
+
+export function elimHashKey(playerId) {
+  return playerId === 0 || playerId === 1 || playerId === 2 ? ELIM_KEYS[playerId] : 0n;
+}
+
+export function castleHashKey(playerId, side) {
+  if (playerId !== 0 && playerId !== 1 && playerId !== 2) return 0n;
+  const idx = side === 'K' ? playerId * 2 : playerId * 2 + 1;
+  return CASTLE_KEYS[idx];
+}
+
+export function epHashKey(playerId, sq) {
+  if ((playerId !== 0 && playerId !== 1 && playerId !== 2) || sq < 0 || sq >= 96) return 0n;
+  return EP_KEYS[playerId][sq];
+}
+
+export function variantHashKey(variant) {
+  return VARIANT_KEYS[VARIANT_INDEX[variant] ?? 0];
+}
+
+export function perspectiveHashKey(aiOwner, strategy = 'paranoid') {
+  const ownerKey = aiOwner === 0 || aiOwner === 1 || aiOwner === 2 ? PERSPECTIVE_OWNER_KEYS[aiOwner] : 0n;
+  const stratKey = PERSPECTIVE_STRATEGY_KEYS[STRATEGY_INDEX[strategy] ?? 0];
+  return ownerKey ^ stratKey;
+}
 
 export function computeZobristHash(engine) {
-  let h = TURN_KEYS[engine.turn] ?? 0n;
-  h ^= VARIANT_KEYS[VARIANT_INDEX[engine.variant] ?? 0];
+  let h = turnHashKey(engine.turn);
+  h ^= variantHashKey(engine.variant);
 
   for (let sq = 0; sq < 96; sq++) {
     const piece = engine.board[sq];
     if (!piece) continue;
     const ownerIdx = Math.min(3, Math.max(0, piece.owner));
-    const typeIdx = PIECE_INDEX[piece.type];
-    if (typeIdx !== undefined) h ^= PIECE_KEYS[ownerIdx][typeIdx][sq];
+    h ^= pieceHashKey(ownerIdx, piece.type, sq);
   }
 
   for (let p = 0; p < 3; p++) {
-    if (engine.eliminated[p]) h ^= ELIM_KEYS[p];
-    if (engine.castling[p].K) h ^= CASTLE_KEYS[p * 2];
-    if (engine.castling[p].Q) h ^= CASTLE_KEYS[p * 2 + 1];
+    if (engine.eliminated[p]) h ^= elimHashKey(p);
+    if (engine.castling[p].K) h ^= castleHashKey(p, 'K');
+    if (engine.castling[p].Q) h ^= castleHashKey(p, 'Q');
     const ep = engine.epTargets[p];
-    if (ep && ep.sq >= 0 && ep.sq < 96) h ^= EP_KEYS[p][ep.sq];
+    if (ep && ep.sq >= 0 && ep.sq < 96) h ^= epHashKey(p, ep.sq);
   }
 
   return h;
 }
 
-export function createTranspositionTable(maxEntries = 32768) {
+export function createTranspositionTable(maxEntries = 65536) {
   const table = new Map();
 
   return {

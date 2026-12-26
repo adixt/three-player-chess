@@ -1,67 +1,103 @@
 import { sqId } from '../chess/squares.js';
 
-const OPENING_LINES = [
-  // Runda 1 (półruchy 0..2)
-  [
-    [sqId(0, 4, 1), sqId(0, 4, 3)], // e2-e4
-    [sqId(0, 3, 1), sqId(0, 3, 3)], // d2-d4
-    [sqId(0, 1, 0), sqId(0, 2, 2)], // Nb1-c3
-    [sqId(0, 6, 0), sqId(0, 5, 2)], // Ng1-f3
-    [sqId(0, 2, 1), sqId(0, 2, 3)], // c2-c4
-  ],
-  [
-    [sqId(1, 4, 1), sqId(1, 4, 3)], // d7-d5
-    [sqId(1, 3, 1), sqId(1, 3, 3)], // i7-i5
-    [sqId(1, 1, 0), sqId(1, 2, 2)], // Nk8-j6
-    [sqId(1, 6, 0), sqId(1, 5, 2)], // Nc8-b6
-    [sqId(1, 2, 1), sqId(1, 2, 3)], // j7-j5
-  ],
-  [
-    [sqId(2, 4, 1), sqId(2, 4, 3)], // i11-i9
-    [sqId(2, 3, 1), sqId(2, 3, 3)], // e11-e9
-    [sqId(2, 1, 0), sqId(2, 2, 2)], // Ng12-h10
-    [sqId(2, 6, 0), sqId(2, 5, 2)], // Nk12-j10
-    [sqId(2, 2, 1), sqId(2, 2, 3)], // f11-f9
-  ],
-];
+function sectorMoves(owner) {
+  return {
+    round1: [
+      [sqId(owner, 4, 1), sqId(owner, 4, 3)], // centrum +2
+      [sqId(owner, 3, 1), sqId(owner, 3, 3)], // centrum +2
+      [sqId(owner, 1, 0), sqId(owner, 2, 2)], // skoczek skrzydła hetm.
+      [sqId(owner, 6, 0), sqId(owner, 5, 2)], // skoczek skrzydła król.
+      [sqId(owner, 2, 1), sqId(owner, 2, 3)], // flanka centrum
+    ],
+    round2: [
+      [sqId(owner, 6, 0), sqId(owner, 5, 2)], // drugi skoczek
+      [sqId(owner, 1, 0), sqId(owner, 2, 2)],
+      [sqId(owner, 5, 0), sqId(owner, 2, 3)], // goniec na rozetkę
+      [sqId(owner, 2, 0), sqId(owner, 5, 3)], // goniec na rozetkę
+      [sqId(owner, 2, 0), sqId(owner, 4, 2)], // goniec centralny
+      [sqId(owner, 3, 1), sqId(owner, 3, 2)],
+      [sqId(owner, 4, 1), sqId(owner, 4, 2)],
+    ],
+    round3: [
+      [sqId(owner, 5, 0), sqId(owner, 4, 1)], // przygotowanie roszady krótkiej
+      [sqId(owner, 5, 0), sqId(owner, 3, 2)], // goniec aktywny
+      [sqId(owner, 5, 0), sqId(owner, 2, 3)],
+      [sqId(owner, 2, 0), sqId(owner, 3, 1)], // przygotowanie roszady długiej
+      [sqId(owner, 2, 0), sqId(owner, 5, 3)],
+      [sqId(owner, 6, 0), sqId(owner, 5, 2)],
+      [sqId(owner, 1, 0), sqId(owner, 2, 2)],
+      [sqId(owner, 6, 1), sqId(owner, 6, 2)], // fianchetto
+      [sqId(owner, 1, 1), sqId(owner, 1, 2)], // fianchetto
+    ],
+    round4: [
+      [sqId(owner, 4, 0), sqId(owner, 6, 0)], // O-O (priorytet)
+      [sqId(owner, 4, 0), sqId(owner, 2, 0)], // O-O-O
+      [sqId(owner, 5, 0), sqId(owner, 4, 1)],
+      [sqId(owner, 2, 0), sqId(owner, 4, 2)],
+      [sqId(owner, 6, 0), sqId(owner, 5, 2)],
+      [sqId(owner, 1, 0), sqId(owner, 2, 2)],
+      [sqId(owner, 0, 0), sqId(owner, 3, 0)], // centralizacja wieży
+      [sqId(owner, 7, 0), sqId(owner, 4, 0)], // centralizacja wieży
+      [sqId(owner, 3, 0), sqId(owner, 4, 1)], // hetman łączący wieże
+    ],
+  };
+}
 
-const SECOND_ROUND_LINES = [
-  [
-    [sqId(0, 6, 0), sqId(0, 5, 2)], // Ng1-f3
-    [sqId(0, 1, 0), sqId(0, 2, 2)], // Nb1-c3
-    [sqId(0, 3, 1), sqId(0, 3, 2)], // d2-d3
-    [sqId(0, 4, 1), sqId(0, 4, 2)], // e2-e3
-  ],
-  [
-    [sqId(1, 6, 0), sqId(1, 5, 2)], // Nc8-b6
-    [sqId(1, 1, 0), sqId(1, 2, 2)], // Nk8-j6
-    [sqId(1, 3, 1), sqId(1, 3, 2)], // i7-i6
-    [sqId(1, 4, 1), sqId(1, 4, 2)], // d7-d6
-  ],
-  [
-    [sqId(2, 6, 0), sqId(2, 5, 2)], // Nk12-j10
-    [sqId(2, 1, 0), sqId(2, 2, 2)], // Ng12-h10
-    [sqId(2, 3, 1), sqId(2, 3, 2)], // e11-e10
-    [sqId(2, 4, 1), sqId(2, 4, 2)], // i11-i10
-  ],
-];
+const BOOK_BY_OWNER = [sectorMoves(0), sectorMoves(1), sectorMoves(2)];
+
+function isSafeBookMove(engine, aiOwner, mv, piece) {
+  if (!piece || piece.type === 'P' || mv.castle) return true;
+  if (mv.isCapture) return true;
+  const prevFrom = engine.board[mv.from];
+  const prevTo = engine.board[mv.to];
+  engine.board[mv.to] = prevFrom;
+  engine.board[mv.from] = null;
+  const attacked = engine.isSquareAttackedByAnyOpponent(mv.to, aiOwner);
+  engine.board[mv.from] = prevFrom;
+  engine.board[mv.to] = prevTo;
+  return !attacked;
+}
 
 export function pickOpeningMove(engine, aiOwner, rng = Math.random) {
+  if (aiOwner !== 0 && aiOwner !== 1 && aiOwner !== 2) return null;
   if (engine.initialFen !== null) return null;
-  if (engine.history.length >= 6) return null;
+  const plies = engine.history.length;
+  if (plies >= 12) return null;
   if (engine.eliminated.some(Boolean)) return null;
   if (engine.isInCheck(aiOwner)) return null;
 
-  const pool = engine.history.length < 3 ? OPENING_LINES[aiOwner] : SECOND_ROUND_LINES[aiOwner];
-  if (!pool) return null;
+  const ownerBook = aiOwner === 0 ? BOOK_BY_OWNER[0] : aiOwner === 1 ? BOOK_BY_OWNER[1] : BOOK_BY_OWNER[2];
+  let pool;
+  const round = Math.floor(plies / 3);
+  if (round === 0) pool = ownerBook.round1;
+  else if (round === 1) pool = ownerBook.round2;
+  else if (round === 2) pool = ownerBook.round3;
+  else pool = ownerBook.round4;
 
   const legalCandidates = [];
   for (const [from, to] of pool) {
+    const piece = engine.board[from];
+    if (!piece || piece.owner !== aiOwner) continue;
     const mv = engine.getLegalMoves(from).find((m) => m.to === to);
-    if (mv) legalCandidates.push(mv);
+    if (!mv) continue;
+    if (round >= 1 && !isSafeBookMove(engine, aiOwner, mv, piece)) continue;
+    legalCandidates.push({ mv, piece });
   }
   if (!legalCandidates.length) return null;
 
-  const pick = legalCandidates[Math.floor(rng() * legalCandidates.length)];
+  // Świadomość wariantów w książce debiutów
+  let weighted = legalCandidates;
+  if (engine.variant === 'sudden-death') {
+    const castling = legalCandidates.filter((item) => item.mv.castle);
+    if (castling.length > 0) weighted = castling;
+  } else if (engine.variant === 'dead-obstacles') {
+    const knights = legalCandidates.filter((item) => item.piece.type === 'N');
+    if (knights.length > 0 && round <= 1) weighted = knights;
+  } else if (round === 3) {
+    const castling = legalCandidates.filter((item) => item.mv.castle === 'K');
+    if (castling.length > 0) weighted = castling;
+  }
+
+  const pick = weighted[Math.floor(rng() * weighted.length)].mv;
   return { move: pick, promo: 'Q', fromBook: true };
 }

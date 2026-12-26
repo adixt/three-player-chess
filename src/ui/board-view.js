@@ -2,7 +2,7 @@ import { generatePremoveTargets } from '../game/premove.js';
 import { createBoardGraphics } from './board-graphics.js';
 
 export function createBoardView({
-  svg, viewButtons, engine, getDisplayState = () => engine, canMove,
+  svg, viewButtons, engine, getDisplayState = () => engine, getInteractiveEngine = () => engine, canMove,
   canPremove = () => false, getPremoves = () => [], onMove, onPremove = () => {}, onCancelPremove = () => {},
   isPromotionOpen, onInspectSquare,
 }) {
@@ -24,14 +24,15 @@ export function createBoardView({
 
   function renderBoard() {
     const display = getDisplayState();
+    const activeEngine = getInteractiveEngine();
     const ply = Array.isArray(display.history)
       ? display.history.length
-      : engine.history.length;
+      : activeEngine.history.length;
     const skipAnimation = skipNextAnimation;
     skipNextAnimation = false;
     graphics.render({
       engine: display,
-      graph: engine.graph,
+      graph: activeEngine.graph,
       selectedSq,
       legalMovesForSelected,
       dragState,
@@ -127,12 +128,13 @@ export function createBoardView({
       }
     }
 
-    const piece = engine.board[sq];
+    const activeEngine = getInteractiveEngine();
+    const piece = activeEngine.board[sq];
     if (piece && canMove(piece.owner)) {
       const wasAlreadySelected = selectedSq === sq && selectedMode === 'move';
       selectedSq = sq;
       selectedMode = 'move';
-      legalMovesForSelected = engine.getLegalMoves(sq);
+      legalMovesForSelected = activeEngine.getLegalMoves(sq);
       premoveTargetsForSelected = [];
       dragState = {
         fromSq: sq,
@@ -158,7 +160,7 @@ export function createBoardView({
       selectedSq = sq;
       selectedMode = 'premove';
       legalMovesForSelected = [];
-      premoveTargetsForSelected = generatePremoveTargets(engine, sq);
+      premoveTargetsForSelected = generatePremoveTargets(activeEngine, sq);
       dragState = {
         fromSq: sq,
         piece,

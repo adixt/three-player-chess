@@ -7,6 +7,7 @@ import { fromId, yaltaLabel } from './chess/squares.js';
 import { createGameArchive } from './game/archive.js';
 import { createGameController } from './game/controller.js';
 import { createPreferencesStorage } from './game/preferences.js';
+import { createPuzzleProgressStorage, createPuzzleSession } from './game/puzzles.js';
 import { createGameStorage } from './game/storage.js';
 import { createGameConnection, HOST_ROOM_SESSION_KEY } from './online/game-connection.js';
 import { normalizeRoomCode } from './online/room.js';
@@ -22,6 +23,7 @@ import { bindReplayShortcuts } from './ui/keyboard-shortcuts.js';
 import { createMobileTabs } from './ui/mobile-tabs.js';
 import { createNotationDialog } from './ui/notation-dialog.js';
 import { createPromotionDialog } from './ui/promotion-dialog.js';
+import { createPuzzleTrainer } from './ui/puzzle-trainer.js';
 import { createResumeDialog } from './ui/resume-dialog.js';
 import { createRoomPanel } from './ui/room-panel.js';
 import { createTimeControlDialog, syncTimeControlSelect } from './ui/time-control-dialog.js';
@@ -61,7 +63,7 @@ const preferences = createPreferencesStorage();
 const prefs = preferences.load();
 const controls = elements(
   'autoRotateToggle', 'timeControlSelect', 'customTimeBtn', 'variantSelect',
-  'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn'
+  'aiLevelSlider', 'aiStrategySelect', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn'
 );
 const relaySelect = byId('relaySelect');
 
@@ -74,6 +76,8 @@ const engine = new Chess3Engine(graph, { variant: prefs.variant });
 const sounds = createGameSounds(prefs.soundEnabled);
 const storage = createGameStorage();
 const archive = createGameArchive();
+const puzzleProgress = createPuzzleProgressStorage();
+const puzzleSession = createPuzzleSession({ graph, progressStorage: puzzleProgress });
 
 let showEngineHint = true;
 let lastPosKey = '';
@@ -190,7 +194,7 @@ function formatAttackersInfo(sq) {
   }
   const { p, f, r } = fromId(sq);
   const label = yaltaLabel(p, f, r);
-  const state = game.getDisplayState();
+  const state = puzzleSession.isActive() ? puzzleSession.getEngine() : game.getDisplayState();
   const attackers = getSquareAttackers(state.board, engine.graph, state.eliminated, sq);
   if (!attackers.length) {
     helperInfo.textContent = `${label} — brak ataków`;
@@ -204,13 +208,18 @@ const board = createBoardView({
   svg: byId('boardSvg'),
   viewButtons: [...document.querySelectorAll('[data-rotate]')],
   engine,
-  getDisplayState: () => game.getDisplayState(),
-  canMove: (owner) => game.canMove(owner),
-  canPremove: (owner) => game.canPremove(owner),
-  getPremoves: () => game.getVisiblePremoves(),
-  onMove: (move) => game.playLocalMove(move),
-  onPremove: (move) => game.queuePremove(move),
-  onCancelPremove: () => game.cancelPremoves(),
+  getDisplayState: () => (puzzleSession.isActive() ? puzzleSession.getEngine() : game.getDisplayState()),
+  getInteractiveEngine: () => (puzzleSession.isActive() ? puzzleSession.getEngine() : engine),
+  canMove: (owner) => (puzzleSession.isActive() ? owner === 0 && puzzleSession.canMove() : game.canMove(owner)),
+  canPremove: (owner) => (puzzleSession.isActive() ? false : game.canPremove(owner)),
+  getPremoves: () => (puzzleSession.isActive() ? [] : game.getVisiblePremoves()),
+  onMove: (move) => (puzzleSession.isActive() ? puzzleTrainer.handleMove(move) : game.playLocalMove(move)),
+  onPremove: (move) => {
+    if (!puzzleSession.isActive()) game.queuePremove(move);
+  },
+  onCancelPremove: () => {
+    if (!puzzleSession.isActive()) game.cancelPremoves();
+  },
   isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen() || timeControlDialog.isOpen(),
   onInspectSquare: formatAttackersInfo,
 });
@@ -310,6 +319,7 @@ const game = createGameController({
         readyLobby: state.readyLobby,
         canToggleReadyLobby: state.engine.history.length === 0 && !state.engine.isGameOver && !state.spectatorMode,
       });
+      puzzleTrainer.syncOpenButton({ online: room.online });
       syncAnalysis(state);
     },
     updateClock: gamePanel.updateClock,
@@ -328,10 +338,11 @@ const game = createGameController({
         // Ignoruj ograniczenia przeglądarki
       }
     },
-    syncControls(level, timeControl, variant) {
+    syncControls(level, timeControl, variant, strategy) {
       controls.aiLevelSlider.value = String(level);
       syncTimeControlSelect(controls.timeControlSelect, timeControl);
       if (variant) controls.variantSelect.value = variant;
+      if (strategy && controls.aiStrategySelect) controls.aiStrategySelect.value = strategy;
     },
   },
   network: {
@@ -339,6 +350,40 @@ const game = createGameController({
     isHost: () => online.isHost(),
     broadcast: () => online.broadcast(),
     onMove: (...args) => online.onMove(...args),
+  },
+});
+const puzzleTrainer = createPuzzleTrainer({
+  barEl: byId('trainerBar'),
+  selectEl: byId('trainerSelect'),
+  metaEl: byId('trainerMeta'),
+  promptEl: byId('trainerPrompt'),
+  feedbackEl: byId('trainerFeedback'),
+  hintBtn: byId('trainerHintBtn'),
+  retryBtn: byId('trainerRetryBtn'),
+  nextBtn: byId('trainerNextBtn'),
+  exitBtn: byId('exitTrainerBtn'),
+  openBtn: byId('openTrainerBtn'),
+  progressBadgeEl: byId('trainerProgressBadge'),
+  session: puzzleSession,
+  board,
+  playTone: sounds.play,
+  onRosetteSync(enabled) {
+    const btn = byId('rosetteBtn');
+    btn?.classList.toggle('active', enabled);
+    btn?.setAttribute('aria-pressed', String(enabled));
+  },
+  onEnter() {
+    analyzer.cancel();
+    evalBar.setVisible(false);
+    evalChart.setVisible(false);
+    byId('statusBanner')?.classList.add('hidden');
+    byId('premoveBanner')?.classList.add('hidden');
+    puzzleTrainer.syncOpenButton({ online: online.status().online });
+  },
+  onExit() {
+    byId('statusBanner')?.classList.remove('hidden');
+    puzzleTrainer.syncOpenButton({ online: online.status().online });
+    game.render();
   },
 });
 const online = createGameConnection({
@@ -415,6 +460,7 @@ controls.variantSelect.addEventListener('change', () => {
   game.changeVariant(variant);
 });
 controls.aiLevelSlider.addEventListener('input', () => game.changeAILevel(Number(controls.aiLevelSlider.value)));
+controls.aiStrategySelect?.addEventListener('change', () => game.changeAIStrategy(controls.aiStrategySelect.value));
 controls.autoRotateToggle.addEventListener('change', () => {
   preferences.save({ autoRotate: controls.autoRotateToggle.checked });
 });
@@ -530,4 +576,6 @@ if (replayParam) {
   game.changeTimeControl(controls.timeControlSelect.value);
   game.maybeTriggerBot();
 }
-setInterval(game.tick, 100);
+setInterval(() => {
+  if (!puzzleSession.isActive()) game.tick();
+}, 100);
