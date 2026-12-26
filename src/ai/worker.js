@@ -4,8 +4,14 @@ import { analyzeGameTimeline, analyzePosition, engineFromReplayFrame } from './a
 import { searchBestMove } from './search.js';
 
 const graph = buildMoveGraph();
+const TRUSTED_ORIGINS = new Set([self.location.origin]);
 
-self.onmessage = ({ data }) => {
+self.onmessage = (event) => {
+  if (event.origin && !TRUSTED_ORIGINS.has(event.origin)) {
+    return;
+  }
+
+  const { data } = event;
   if (data.type === 'analyzePosition') {
     const engine = engineFromReplayFrame(data.frame, graph);
     const result = analyzePosition(engine, data.cfg);
