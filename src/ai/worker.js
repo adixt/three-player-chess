@@ -7,7 +7,7 @@ const graph = buildMoveGraph();
 const TRUSTED_ORIGINS = new Set([self.location.origin]);
 
 self.onmessage = (event) => {
-  if (event.origin && !TRUSTED_ORIGINS.has(event.origin)) {
+  if (!event.origin || !TRUSTED_ORIGINS.has(event.origin)) {
     return;
   }
 
