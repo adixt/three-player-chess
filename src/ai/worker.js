@@ -3,10 +3,9 @@ import { buildMoveGraph } from '../chess/move-graph.js';
 import { searchBestMove } from './search.js';
 
 const graph = buildMoveGraph();
-const trustedOrigins = new Set([
-  self.location?.origin,
-  'null'
-]);
+const trustedOrigins = new Set(
+  self.location?.origin ? [self.location.origin] : []
+);
 
 self.onmessage = (event) => {
   const { origin, data: { jobId, state, owner, cfg } = {} } = event;
