@@ -10,10 +10,10 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
 | :--- | :--- |
 | **Geometria i UI** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, ciemny motyw, responsywny layout. |
 | **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, zabezpieczenie przed biciem króla, eliminacja po szach-macie, czasie lub poddaniu z przeliczaniem odkrytych szachów/matów dla pozostałych graczy, rozróżnienie pata (3 os. vs remis 1 na 1), wykrywanie remisów (niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji, porozumienie graczy). |
-| **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w Web Workerze z trybem awaryjnym w głównym wątku, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka, obsługa propozycji remisu. |
-| **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr + fallback MQTT) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), synchronizowane poddanie i głosowanie za remisem, czat i szybkie przyciski dyplomacji. |
+| **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w Web Workerze z trybem awaryjnym w głównym wątku, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka, uwzględnianie remisów w ocenie i obsługa propozycji remisu. |
+| **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr + fallback MQTT) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), synchronizowane poddanie i głosowanie za remisem (z czyszczeniem głosów po zmianie miejsca lub wyjściu gracza), czat i szybkie przyciski dyplomacji. |
 | **Funkcje szachowe i UX** | 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10`) z alarmem `<30s` i dziesiątymi sekundy `<20s`, przyciski „Poddaj się” i „Zaproponuj remis” z paskiem głosowania, licznik zbitych figur (mini-ikony SVG) i przewagi materiałowej, obsługa **Drag & Drop** (mysz i dotyk), rysowanie strzałek i kółek taktycznych prawym przyciskiem myszy (4 kolory), dźwięki Web Audio API (w tym sygnał remisu). |
-| **Publikacja** | Vite buduje statyczną paczkę z favikoną SVG i metatagami Open Graph. GitHub Actions publikuje katalog `dist/` po testach jednostkowych, integracyjnych i end-to-end. |
+| **Testy i publikacja** | Trzy poziomy testów (jednostkowe, integracyjne, Playwright E2E z testowym przekaźnikiem Nostr). Vite buduje statyczną paczkę z favikoną SVG i metatagami Open Graph, a GitHub Actions (`.github/workflows/pages.yml`) publikuje katalog `dist/` na GitHub Pages. |
 
 ---
 
@@ -71,9 +71,12 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
 
 ## 4. Checklista publikacji na GitHub Pages
 
-1. Ustawić **GitHub Actions** jako źródło w **Settings → Pages**.
-2. Sprawdzić wynik workflow **Test and deploy GitHub Pages** po zmianie na `main`.
-3. Przetestować na [stronie produkcyjnej](https://adixt.github.io/three-player-chess/) poniższe scenariusze.
-   * połączenie P2P między dwiema kartami/urządzeniami przez link `?room=...`,
-   * rozgrywkę hybrydową (2 ludzi + 1 Bot AI),
-   * promocję piona oraz zniknięcie pokonanego gracza po macie/czasie.
+* [x] Skonfigurować workflow `.github/workflows/pages.yml` uruchamiający testy (`unit`, `integration`, `e2e`) i publikację `dist/`.
+* [ ] Ustawić **GitHub Actions** jako źródło w **Settings → Pages**.
+* [ ] Sprawdzić wynik workflow **Test and deploy GitHub Pages** po zmianie na `main`.
+* [ ] Przetestować na [stronie produkcyjnej](https://adixt.github.io/three-player-chess/) poniższe scenariusze:
+  * połączenie P2P między dwiema kartami/urządzeniami przez link `?room=...`,
+  * rozgrywkę hybrydową (2 ludzi + 1 Bot AI),
+  * promocję piona oraz zniknięcie pokonanego gracza po macie, czasie lub poddaniu,
+  * głosowanie za remisem P2P (propozycja, odrzucenie, jednomyślna akceptacja),
+  * automatyczne wykrywanie remisów (pat 1 na 1, niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie).
