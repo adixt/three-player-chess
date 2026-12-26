@@ -19,6 +19,7 @@ export class Chess3Engine {
     this.turn = 0;
     this.eliminated = [false, false, false];
     this.winner = null;
+    this.drawReason = null;
     this.castling = [
       { K: true, Q: true },
       { K: true, Q: true },
@@ -27,8 +28,80 @@ export class Chess3Engine {
     this.epTargets = [null, null, null];
     this.captured = [[], [], []];
     this.lastMove = null;
+    this.halfmoveClock = 0;
+    this.positionCounts = {};
     this.history = [];
     this.snapshots = [];
+    this.recordPosition();
+  }
+
+  get isGameOver() {
+    return this.winner !== null || this.drawReason !== null;
+  }
+
+  alivePlayers() {
+    return [0, 1, 2].filter((p) => !this.eliminated[p]);
+  }
+
+  fiftyMoveLimit() {
+    return 50 * this.alivePlayers().length;
+  }
+
+  positionKey() {
+    let boardKey = '';
+    for (let i = 0; i < 96; i++) {
+      const piece = this.board[i];
+      boardKey += piece ? `${piece.owner}${piece.type}` : '.';
+    }
+    const elimKey = this.eliminated.map((e) => (e ? '1' : '0')).join('');
+    const castleKey = this.castling.map((c) => `${c.K ? 'K' : ''}${c.Q ? 'Q' : ''}`).join(',');
+    const epParts = [];
+    for (let p = 0; p < 3; p++) {
+      const ep = this.epTargets[p];
+      if (!ep || this.eliminated[p]) continue;
+      let canCapture = false;
+      for (let opp = 0; opp < 3; opp++) {
+        if (opp === p || this.eliminated[opp]) continue;
+        if (this.graph.pawnAttackedBy[opp][ep.sq].some((from) => {
+          const piece = this.board[from];
+          return piece && piece.owner === opp && piece.type === 'P';
+        })) {
+          canCapture = true;
+          break;
+        }
+      }
+      if (canCapture) epParts.push(`${p}:${ep.sq}`);
+    }
+    return `${boardKey}|${this.turn}|${elimKey}|${castleKey}|${epParts.join(',')}`;
+  }
+
+  recordPosition() {
+    const key = this.positionKey();
+    const count = (this.positionCounts[key] || 0) + 1;
+    this.positionCounts[key] = count;
+    return count;
+  }
+
+  isInsufficientMaterial() {
+    const minors = [];
+    for (let id = 0; id < 96; id++) {
+      const piece = this.board[id];
+      if (!piece || piece.type === 'K') continue;
+      if (piece.type === 'P' || piece.type === 'R' || piece.type === 'Q') return false;
+      minors.push({ type: piece.type, id });
+    }
+    if (minors.length <= 1) return true;
+    if (this.alivePlayers().length === 2 && minors.every((m) => m.type === 'B')) {
+      const first = fromId(minors[0].id);
+      const color = (first.f + first.r) % 2;
+      if (minors.every((m) => {
+        const sq = fromId(m.id);
+        return (sq.f + sq.r) % 2 === color;
+      })) {
+        return true;
+      }
+    }
+    return false;
   }
 
   cloneState(extraMeta = null) {
@@ -37,10 +110,13 @@ export class Chess3Engine {
       turn: this.turn,
       eliminated: [...this.eliminated],
       winner: this.winner,
+      drawReason: this.drawReason,
       castling: this.castling.map((c) => ({ K: c.K, Q: c.Q })),
       epTargets: this.epTargets.map((e) => (e ? { ...e } : null)),
       captured: this.captured.map((list) => list.map((x) => ({ ...x }))),
       lastMove: this.lastMove ? { ...this.lastMove } : null,
+      halfmoveClock: this.halfmoveClock,
+      positionCounts: { ...this.positionCounts },
       historyLen: this.history.length,
       meta: extraMeta,
     };
@@ -51,10 +127,13 @@ export class Chess3Engine {
     this.turn = snap.turn;
     this.eliminated = [...snap.eliminated];
     this.winner = snap.winner;
+    this.drawReason = snap.drawReason ?? null;
     this.castling = snap.castling.map((c) => ({ K: c.K, Q: c.Q }));
     this.epTargets = snap.epTargets.map((e) => (e ? { ...e } : null));
     this.captured = snap.captured.map((list) => list.map((x) => ({ ...x })));
     this.lastMove = snap.lastMove ? { ...snap.lastMove } : null;
+    this.halfmoveClock = snap.halfmoveClock ?? 0;
+    this.positionCounts = snap.positionCounts ? { ...snap.positionCounts } : {};
     if (typeof snap.historyLen === 'number') {
       this.history.length = snap.historyLen;
     }
@@ -66,10 +145,13 @@ export class Chess3Engine {
       turn: this.turn,
       eliminated: [...this.eliminated],
       winner: this.winner,
+      drawReason: this.drawReason,
       castling: this.castling.map((c) => ({ K: c.K, Q: c.Q })),
       epTargets: this.epTargets.map((e) => (e ? { ...e } : null)),
       captured: this.captured.map((list) => list.map((x) => ({ ...x }))),
       lastMove: this.lastMove ? { ...this.lastMove } : null,
+      halfmoveClock: this.halfmoveClock,
+      positionCounts: { ...this.positionCounts },
       history: this.history.map((h) => ({ ...h })),
     };
   }
@@ -79,10 +161,15 @@ export class Chess3Engine {
     this.turn = data.turn;
     this.eliminated = [...data.eliminated];
     this.winner = data.winner;
+    this.drawReason = data.drawReason ?? null;
     this.castling = data.castling.map((c) => ({ K: c.K, Q: c.Q }));
     this.epTargets = data.epTargets.map((e) => (e ? { ...e } : null));
     this.captured = (data.captured || [[], [], []]).map((l) => l.map((x) => ({ ...x })));
     this.lastMove = data.lastMove ? { ...data.lastMove } : null;
+    this.halfmoveClock = data.halfmoveClock ?? 0;
+    this.positionCounts = data.positionCounts
+      ? { ...data.positionCounts }
+      : { [this.positionKey()]: 1 };
     this.history = (data.history || []).map((h) => ({ ...h }));
     this.snapshots = [];
   }
@@ -149,7 +236,7 @@ export class Chess3Engine {
 
   getLegalMoves(from) {
     const piece = this.board[from];
-    if (!piece || piece.owner !== this.turn || this.winner !== null) return [];
+    if (!piece || piece.owner !== this.turn || this.isGameOver) return [];
     const pseudo = this.generatePseudoMoves(from);
     const legal = [];
     for (const mv of pseudo) {
@@ -236,6 +323,13 @@ export class Chess3Engine {
     this.epTargets[owner] = mv.isDouble
       ? { sq: mv.epSq, pawnSq: mv.to, owner }
       : null;
+
+    if (moving.type === 'P' || captured) {
+      this.halfmoveClock = 0;
+      this.positionCounts = {};
+    } else {
+      this.halfmoveClock += 1;
+    }
   }
 
   // Po szach-macie lub eliminacji wszystkie figury pokonanego całkowicie znikają
@@ -250,6 +344,21 @@ export class Chess3Engine {
         this.board[i] = null;
       }
     }
+    this.halfmoveClock = 0;
+    this.positionCounts = {};
+  }
+
+  checkAutomaticDraws(events, positionCount) {
+    if (this.isInsufficientMaterial()) {
+      this.drawReason = 'insufficient';
+      events.push('draw');
+    } else if (positionCount >= 3) {
+      this.drawReason = 'repetition';
+      events.push('draw');
+    } else if (this.halfmoveClock >= this.fiftyMoveLimit()) {
+      this.drawReason = 'fifty-move';
+      events.push('draw');
+    }
   }
 
   advanceTurn(events) {
@@ -259,7 +368,7 @@ export class Chess3Engine {
       this.turn = next;
       this.epTargets[this.turn] = null;
 
-      const alive = [0, 1, 2].filter((p) => !this.eliminated[p]);
+      const alive = this.alivePlayers();
       if (alive.length === 1) {
         this.winner = alive[0];
         return;
@@ -267,21 +376,146 @@ export class Chess3Engine {
 
       if (!this.hasAnyLegalMove(this.turn)) {
         const mated = this.isInCheck(this.turn);
-        events.push(mated ? 'mate' : 'stalemate');
-        this.eliminatePlayer(this.turn);
+        if (mated) {
+          events.push('mate');
+          this.eliminatePlayer(this.turn);
 
-        const remaining = [0, 1, 2].filter((p) => !this.eliminated[p]);
+          const remaining = this.alivePlayers();
+          if (remaining.length === 1) {
+            this.winner = remaining[0];
+            return;
+          }
+          continue;
+        }
+
+        if (alive.length === 2) {
+          this.drawReason = 'stalemate';
+          events.push('stalemate', 'draw');
+          return;
+        }
+
+        events.push('stalemate');
+        this.eliminatePlayer(this.turn);
+        const remaining = this.alivePlayers();
         if (remaining.length === 1) {
           this.winner = remaining[0];
           return;
         }
-      } else {
+        continue;
+      }
+
+      if (events.includes('mate') || events.includes('stalemate')) {
+        let eliminatedAnother = false;
+        for (const other of alive) {
+          if (other === this.turn) continue;
+          if (this.isInCheck(other) && !this.hasAnyLegalMove(other)) {
+            events.push('mate');
+            this.eliminatePlayer(other);
+            eliminatedAnother = true;
+            const remaining = this.alivePlayers();
+            if (remaining.length === 1) {
+              this.winner = remaining[0];
+              return;
+            }
+          }
+        }
+        if (eliminatedAnother) continue;
+      }
+
+      const count = this.recordPosition();
+      this.checkAutomaticDraws(events, count);
+      return;
+    }
+  }
+
+  resolveAfterElimination(eliminatedId, events) {
+    let alive = this.alivePlayers();
+    if (alive.length === 1) {
+      this.winner = alive[0];
+      return;
+    }
+    if (alive.length === 0) return;
+
+    if (this.turn === eliminatedId || this.eliminated[this.turn]) {
+      let next = (this.turn + 1) % 3;
+      while (this.eliminated[next]) next = (next + 1) % 3;
+      this.turn = next;
+      this.epTargets[this.turn] = null;
+    }
+
+    for (let tries = 0; tries < 3; tries++) {
+      alive = this.alivePlayers();
+      if (alive.length === 1) {
+        this.winner = alive[0];
         return;
       }
+
+      if (!this.hasAnyLegalMove(this.turn)) {
+        if (this.isInCheck(this.turn)) {
+          events.push('mate');
+          this.eliminatePlayer(this.turn);
+          const remaining = this.alivePlayers();
+          if (remaining.length === 1) {
+            this.winner = remaining[0];
+            return;
+          }
+          let next = (this.turn + 1) % 3;
+          while (this.eliminated[next]) next = (next + 1) % 3;
+          this.turn = next;
+          this.epTargets[this.turn] = null;
+          continue;
+        }
+        if (alive.length === 2) {
+          this.drawReason = 'stalemate';
+          events.push('stalemate', 'draw');
+          return;
+        }
+        events.push('stalemate');
+        this.eliminatePlayer(this.turn);
+        let next = (this.turn + 1) % 3;
+        while (this.eliminated[next]) next = (next + 1) % 3;
+        this.turn = next;
+        this.epTargets[this.turn] = null;
+        continue;
+      }
+
+      let eliminatedAnother = false;
+      for (const other of alive) {
+        if (other === this.turn) continue;
+        if (this.isInCheck(other) && !this.hasAnyLegalMove(other)) {
+          events.push('mate');
+          this.eliminatePlayer(other);
+          eliminatedAnother = true;
+          const remaining = this.alivePlayers();
+          if (remaining.length === 1) {
+            this.winner = remaining[0];
+            return;
+          }
+        }
+      }
+      if (eliminatedAnother) continue;
+
+      if (alive.some((p) => this.isInCheck(p))) {
+        events.push('check');
+      }
+
+      this.recordPosition();
+      if (this.isInsufficientMaterial()) {
+        this.drawReason = 'insufficient';
+        events.push('draw');
+      }
+      return;
     }
   }
 
   makeMove(mv, promoType = 'Q', extraMeta = null) {
+    if (this.isGameOver) return [];
+    if (this.history.length === 0) {
+      const startKey = this.positionKey();
+      if (!this.positionCounts[startKey]) {
+        this.positionCounts = { [startKey]: 1 };
+      }
+    }
     this.snapshots.push(this.cloneState(extraMeta));
 
     const moving = this.board[mv.from];
@@ -305,25 +539,47 @@ export class Chess3Engine {
       : `${pieceCode}${fromLabel}${mv.isCapture ? 'x' : '-'}${toLabel}`;
     if (mv.isPromo) notation += `=${promoType}`;
     if (events.includes('mate')) notation += '#';
-    else if (this.winner === null && this.isInCheck(this.turn)) notation += '+';
+    else if (this.drawReason !== null) notation += ' ½';
+    else if (!this.isGameOver && this.isInCheck(this.turn)) notation += '+';
 
     this.history.push({ owner, notation, events });
     return events;
   }
 
   eliminateOnTimeout(playerId, extraMeta = null) {
-    if (this.eliminated[playerId] || this.winner !== null) return [];
+    if (this.eliminated[playerId] || this.isGameOver) return [];
     this.snapshots.push(this.cloneState(extraMeta));
     this.eliminatePlayer(playerId);
     const events = ['timeout'];
-    this.history.push({ owner: playerId, notation: 'czas (eliminacja)', events });
+    this.resolveAfterElimination(playerId, events);
 
-    const alive = [0, 1, 2].filter((p) => !this.eliminated[p]);
-    if (alive.length === 1) {
-      this.winner = alive[0];
-    } else if (this.turn === playerId) {
-      this.advanceTurn(events);
-    }
+    let notation = 'czas (eliminacja)';
+    if (events.includes('mate')) notation += ' (#)';
+    else if (events.includes('check')) notation += ' (+)';
+    this.history.push({ owner: playerId, notation, events });
+    return events;
+  }
+
+  resign(playerId, extraMeta = null) {
+    if (this.eliminated[playerId] || this.isGameOver) return [];
+    this.snapshots.push(this.cloneState(extraMeta));
+    this.eliminatePlayer(playerId);
+    const events = ['resign'];
+    this.resolveAfterElimination(playerId, events);
+
+    let notation = 'poddanie';
+    if (events.includes('mate')) notation += ' (#)';
+    else if (events.includes('check')) notation += ' (+)';
+    this.history.push({ owner: playerId, notation, events });
+    return events;
+  }
+
+  declareDraw(reason = 'agreement', extraMeta = null) {
+    if (this.isGameOver) return [];
+    this.snapshots.push(this.cloneState(extraMeta));
+    this.drawReason = reason;
+    const events = ['draw'];
+    this.history.push({ owner: this.turn, notation: 'remis (porozumienie)', events });
     return events;
   }
 

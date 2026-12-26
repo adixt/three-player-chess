@@ -108,6 +108,12 @@
           </div>
           <div id="playersList" class="players-list"></div>
 
+          <div id="drawOfferBar" class="draw-offer-bar hidden"></div>
+          <div class="game-actions">
+            <button type="button" id="drawBtn" class="btn">Zaproponuj remis</button>
+            <button type="button" id="resignBtn" class="btn btn-danger">Poddaj się</button>
+          </div>
+
           <div class="ai-box">
             <div class="ai-header">
               <span>Poziom Bota AI (Fairy-style)</span>
@@ -155,7 +161,8 @@
           <h2>Zasady i skróty</h2>
           <ul>
             <li><strong>Rozetka środkowa:</strong> przekątne przechodzące przez środek planszy rozgałęziają się na obie przeciwległe gałęzie tego samego koloru.</li>
-            <li><strong>Eliminacja:</strong> po szach-macie lub przekroczeniu czasu pokonany gracz i wszystkie jego figury całkowicie znikają z planszy.</li>
+            <li><strong>Eliminacja i szach z odsłony:</strong> po szach-macie, przekroczeniu czasu lub poddaniu figury pokonanego znikają z planszy, a silnik przelicza odkryte szachy i maty dla pozostałych graczy.</li>
+            <li><strong>Remisy:</strong> pat w końcówce 1 na 1, niewystarczający materiał, trzykrotne powtórzenie pozycji, zasada 50 ruchów oraz głosowanie za remisem.</li>
             <li><strong>Promocja:</strong> pionek promuje na 1. linii któregokolwiek przeciwnika — okno wyboru zawsze czeka na świadome kliknięcie.</li>
             <li><strong>Strzałki taktyczne:</strong> przytrzymaj prawy przycisk myszy i przeciągnij między polami (LPM czyści).</li>
           </ul>

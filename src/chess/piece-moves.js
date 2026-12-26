@@ -30,9 +30,9 @@ export function generatePseudoMoves(engine, from) {
       const dst = fromId(target);
       const isPromo = dst.p !== owner && dst.r === 0;
 
-      if (occupant && occupant.owner !== owner) {
+      if (occupant && occupant.owner !== owner && occupant.type !== 'K') {
         add(target, { isCapture: true, isPromo });
-      } else {
+      } else if (!occupant) {
         const ep = engine.epTargets.find((e) => e && e.owner !== owner && e.sq === target);
         if (ep && engine.board[ep.pawnSq]) {
           add(target, { isCapture: true, isEp: true, epPawnSq: ep.pawnSq });
@@ -42,14 +42,14 @@ export function generatePseudoMoves(engine, from) {
   } else if (piece.type === 'N') {
     for (const to of engine.graph.knightMoves[from]) {
       const occ = engine.board[to];
-      if (!occ || occ.owner !== owner) {
+      if (!occ || (occ.owner !== owner && occ.type !== 'K')) {
         add(to, { isCapture: !!occ });
       }
     }
   } else if (piece.type === 'K') {
     for (const to of engine.graph.kingMoves[from]) {
       const occ = engine.board[to];
-      if (!occ || occ.owner !== owner) {
+      if (!occ || (occ.owner !== owner && occ.type !== 'K')) {
         add(to, { isCapture: !!occ });
       }
     }
@@ -107,7 +107,7 @@ export function generatePseudoMoves(engine, from) {
             add(to);
           }
         } else {
-          if (occ.owner !== owner && !seen.has(to)) {
+          if (occ.owner !== owner && occ.type !== 'K' && !seen.has(to)) {
             seen.add(to);
             add(to, { isCapture: true });
           }

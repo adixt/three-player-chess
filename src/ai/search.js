@@ -1,6 +1,7 @@
 import { fromId } from '../chess/squares.js';
 
-function evaluateFor(engine, me) {
+export function evaluateFor(engine, me) {
+  if (engine.drawReason !== null) return 0;
   if (engine.winner !== null) {
     return engine.winner === me ? 50000 : -50000;
   }
@@ -89,7 +90,8 @@ export function searchBestMove(engine, aiOwner, cfg) {
       aborted = true;
       return evaluateFor(engine, aiOwner);
     }
-    if (engine.winner !== null || engine.eliminated[aiOwner]) {
+    if (engine.isGameOver || engine.eliminated[aiOwner]) {
+      if (engine.drawReason !== null) return 0;
       return evaluateFor(engine, aiOwner) + (engine.winner === aiOwner ? depth * 20 : -depth * 20);
     }
     if (depth <= 0) {

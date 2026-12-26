@@ -1,6 +1,6 @@
 # Szachy 3-osobowe
 
-Szachy na 96-polowej planszy Yalta z grą lokalną, botami i pokojami WebRTC. [Zagraj na GitHub Pages](https://adixt.github.io/three-player-chess/)
+Szachy na 96-polowej planszy Yalta z grą lokalną, botami AI (poziomy 1–8), pokojami WebRTC P2P, wykrywaniem remisów (pat 1 na 1, niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie), poddaniem i głosowaniem za remisem. [Zagraj na GitHub Pages](https://adixt.github.io/three-player-chess/)
 
 ## Praca lokalna
 
@@ -20,7 +20,7 @@ npx playwright install chromium
 npm test
 ```
 
-Testy jednostkowe sprawdzają topologię planszy, zegar i miejsca graczy. Testy integracyjne obejmują reguły gry, wyszukiwanie bota, synchronizację stanu i cykl życia pokoju. Playwright sprawdza produkcyjny build pod ścieżką projektu, w tym rozgrywkę w dwóch kartach przez WebRTC z testowym przekaźnikiem Nostr.
+Testy jednostkowe sprawdzają topologię planszy, zegar i miejsca graczy. Testy integracyjne obejmują reguły gry (w tym pat 1 na 1, automatyczne remisy, poddanie i odkryte szachy/maty po eliminacji), wyszukiwanie bota, kontroler głosowania za remisem i poddania, synchronizację stanu oraz cykl życia pokoju. Playwright sprawdza produkcyjny build pod ścieżką projektu, w tym poddanie, negocjację remisu i rozgrywkę w dwóch kartach przez WebRTC z testowym przekaźnikiem Nostr.
 
 ## Publikacja
 

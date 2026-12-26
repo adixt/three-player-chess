@@ -6,18 +6,33 @@ import { PIECE_SVG } from './piece-icons.js';
 
 const PIECE_WEIGHTS = { Q: 9, R: 5, B: 3, N: 3, P: 1, K: 0 };
 const CAPTURE_SORT = { Q: 0, R: 1, B: 2, N: 3, P: 4 };
+const DRAW_LABELS = {
+  stalemate: 'pat 1 na 1',
+  insufficient: 'niewystarczający materiał',
+  'fifty-move': 'zasada 50 ruchów',
+  repetition: 'trzykrotne powtórzenie',
+  agreement: 'porozumienie graczy',
+};
 
 export function createGamePanel({
   statusBanner, playersList, moveHistoryEl, moveCountEl,
+  drawOfferBar, drawBtn, resignBtn,
   undoBtn, resetBtn, timeControlSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
-  onToggleSeat, onSeatAction,
+  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw,
 }) {
-  function render({ engine, seats, room, isHost, nick, paused, aiThinking, aiLevel, baseTimeSec, clocksMs, clockActive }) {
+  function render({
+    engine, seats, room, isHost, nick, paused, aiThinking, aiLevel,
+    drawVotes = [false, false, false], actionSeat = -1,
+    baseTimeSec, clocksMs, clockActive,
+  }) {
     // Status banner
-    statusBanner.classList.remove('check', 'winner', 'thinking');
+    statusBanner.classList.remove('check', 'winner', 'draw', 'thinking');
     if (engine.winner !== null) {
       statusBanner.textContent = `Zwycięstwo: ${PLAYERS[engine.winner].name}!`;
       statusBanner.classList.add('winner');
+    } else if (engine.drawReason !== null) {
+      statusBanner.textContent = `Remis — ${DRAW_LABELS[engine.drawReason] || engine.drawReason}`;
+      statusBanner.classList.add('draw');
     } else if (paused) {
       statusBanner.textContent = `Pauza • Tura: ${PLAYERS[engine.turn].name}`;
     } else if (aiThinking) {
@@ -40,13 +55,14 @@ export function createGamePanel({
       const id = pl.id;
       const seat = seats[id];
       const isElim = engine.eliminated[id];
-      const isActive = engine.winner === null && engine.turn === id;
+      const isActive = !engine.isGameOver && engine.turn === id;
       const inCheck = !isElim && engine.isInCheck(id);
       const card = document.createElement('div');
       card.className = `player-card${isActive ? ' active' : ''}${isElim ? ' eliminated' : ''}`;
       let stateText = 'Oczekuje';
       if (engine.winner === id) stateText = 'Wygrana';
       else if (isElim) stateText = 'Wyeliminowany';
+      else if (engine.drawReason !== null) stateText = 'Remis';
       else if (inCheck) stateText = 'SZACH';
       else if (isActive && aiThinking) stateText = 'Myśli...';
       else if (isActive) stateText = 'Ruch';
@@ -58,7 +74,7 @@ export function createGamePanel({
               ? `${nick} (Ty)`
               : seat.nick || 'Człowiek'
             : 'Wolne miejsce';
-      const clockRunning = clockActive && isActive && !paused && engine.winner === null && baseTimeSec > 0;
+      const clockRunning = clockActive && isActive && !paused && !engine.isGameOver && baseTimeSec > 0;
       const clockLow = baseTimeSec > 0 && !isElim && clocksMs[id] < 30000;
       // Porównanie materiału z najsilniejszym żywym przeciwnikiem
       let bestOther = 0;
@@ -134,6 +150,56 @@ export function createGamePanel({
     playersList.querySelectorAll('[data-host-bot]').forEach((btn) => {
       btn.addEventListener('click', () => onSeatAction(Number(btn.dataset.hostBot), 'toggleBot'));
     });
+    // Pasek głosowania za remisem i przyciski akcji gracza
+    const canAct = !engine.isGameOver && actionSeat >= 0;
+    const aliveHumans = [0, 1, 2].filter((i) => !engine.eliminated[i] && seats[i].kind === 'human');
+    const pendingVotes = aliveHumans.filter((i) => drawVotes[i]);
+    const showDrawBar = !engine.isGameOver && pendingVotes.length > 0;
+
+    if (drawBtn) {
+      drawBtn.disabled = !canAct;
+      const myVoted = canAct && drawVotes[actionSeat];
+      if (myVoted) {
+        drawBtn.textContent = 'Cofnij remis';
+      } else if (showDrawBar) {
+        drawBtn.textContent = 'Zaakceptuj remis';
+      } else {
+        drawBtn.textContent = 'Zaproponuj remis';
+      }
+    }
+    if (resignBtn) {
+      resignBtn.disabled = !canAct;
+    }
+    if (drawOfferBar) {
+      drawOfferBar.classList.toggle('hidden', !showDrawBar);
+      if (showDrawBar) {
+        const votesHtml = aliveHumans
+          .map((id) => {
+            const agreed = drawVotes[id];
+            if (!agreed && !room.online) {
+              return `<button type="button" class="btn btn-xs" data-draw-vote="${id}">Zgoda: ${PLAYERS[id].name}</button>`;
+            }
+            return `<span class="vote-pill${agreed ? ' agreed' : ''}">${PLAYERS[id].name}${agreed ? ' ✓' : ' …'}</span>`;
+          })
+          .join('');
+        const declineHtml = canAct
+          ? '<button type="button" class="btn btn-xs btn-danger" data-decline-draw>Odrzuć</button>'
+          : '';
+        drawOfferBar.innerHTML = `
+          <div class="draw-offer-head">
+            <span>Propozycja remisu (${pendingVotes.length}/${aliveHumans.length})</span>
+            ${declineHtml}
+          </div>
+          <div class="draw-offer-votes">${votesHtml}</div>
+        `;
+        drawOfferBar.querySelectorAll('[data-draw-vote]').forEach((btn) => {
+          btn.addEventListener('click', () => onDrawVote?.(Number(btn.dataset.drawVote)));
+        });
+        drawOfferBar.querySelector('[data-decline-draw]')?.addEventListener('click', () => onDeclineDraw?.());
+      } else {
+        drawOfferBar.innerHTML = '';
+      }
+    }
     // Historia ruchów
     moveHistoryEl.innerHTML = '';
     engine.history.forEach((entry, idx) => {

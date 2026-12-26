@@ -94,6 +94,8 @@ export function createRoomSession({ connect, getNick, events }) {
         move: events.onMove,
         seat: events.onSeat,
         chat: events.onChat,
+        resign: (data, peerId) => events.onResign?.(data, peerId),
+        draw: (data, peerId) => events.onDraw?.(data, peerId),
       };
       for (const [action, receiver] of Object.entries(receivers)) {
         actions[action] = activeRoom.listen(action, (data, peerId) => {

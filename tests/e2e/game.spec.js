@@ -202,3 +202,55 @@ test('two browsers join by link, exchange moves and chat, then transfer hosting'
   await expect(guest.locator('#resetBtn')).toBeEnabled();
   await expect(guest.locator('#moveCount')).toHaveText('2 ruchów');
 });
+
+test('local players can resign and agree on a draw', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('.piece-group.piece-p0')).toHaveCount(0);
+  await expect(page.locator('#moveHistory li').last()).toContainText('poddanie');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czarne');
+
+  await page.locator('#drawBtn').click();
+  await expect(page.locator('#drawOfferBar')).toBeVisible();
+  await expect(page.locator('#drawOfferBar')).toContainText('Propozycja remisu (1/2)');
+  await page.locator('[data-draw-vote="2"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+  await expect(page.locator('#statusBanner')).toHaveClass(/draw/);
+  await expect(page.locator('#drawBtn')).toBeDisabled();
+  await expect(page.locator('#resignBtn')).toBeDisabled();
+});
+
+test('two browsers negotiate a draw and resign over P2P', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+  const second = await context.newPage();
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const link = page.url();
+  await second.goto(link);
+
+  await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
+  await expect(second.locator('#netPill')).toContainText('2 os.');
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent()) === 'Jesteś Hostem';
+  const [host, guest] = firstIsHost ? [page, second] : [second, page];
+  await guest.locator('[data-take-seat="1"]').click();
+  await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
+
+  await host.locator('#drawBtn').click();
+  await expect(guest.locator('#drawOfferBar')).toBeVisible();
+  await guest.locator('[data-decline-draw]').click();
+  await expect(host.locator('#drawOfferBar')).toBeHidden();
+
+  await host.locator('#drawBtn').click();
+  await expect(guest.locator('#drawBtn')).toHaveText('Zaakceptuj remis');
+  await guest.locator('#drawBtn').click();
+  await expect(host.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+  await expect(guest.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+
+  await host.locator('#resetBtn').click();
+  await expect(guest.locator('#resignBtn')).toBeEnabled();
+  await guest.locator('#resignBtn').click();
+  await expect(host.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(guest.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(host.locator('#statusBanner')).toContainText('Zwycięstwo: Białe!');
+});

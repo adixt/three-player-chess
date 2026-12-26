@@ -9,38 +9,29 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
 | Obszar | Zrealizowane funkcje |
 | :--- | :--- |
 | **Geometria i UI** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, ciemny motyw, responsywny layout. |
-| **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, eliminacja po szach-macie lub przekroczeniu czasu z całkowitym znikaniem pokonanego gracza. |
-| **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w Web Workerze z trybem awaryjnym w głównym wątku, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka. |
-| **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr + fallback MQTT) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), czat i szybkie przyciski dyplomacji. |
-| **Funkcje szachowe i UX** | 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10`) z alarmem `<30s` i dziesiątymi sekundy `<20s`, licznik zbitych figur (mini-ikony SVG) i przewagi materiałowej, obsługa **Drag & Drop** (mysz i dotyk), rysowanie strzałek i kółek taktycznych prawym przyciskiem myszy (4 kolory), dźwięki Web Audio API. |
+| **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, zabezpieczenie przed biciem króla, eliminacja po szach-macie, czasie lub poddaniu z przeliczaniem odkrytych szachów/matów dla pozostałych graczy, rozróżnienie pata (3 os. vs remis 1 na 1), wykrywanie remisów (niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji, porozumienie graczy). |
+| **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w Web Workerze z trybem awaryjnym w głównym wątku, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka, obsługa propozycji remisu. |
+| **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr + fallback MQTT) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), synchronizowane poddanie i głosowanie za remisem, czat i szybkie przyciski dyplomacji. |
+| **Funkcje szachowe i UX** | 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10`) z alarmem `<30s` i dziesiątymi sekundy `<20s`, przyciski „Poddaj się” i „Zaproponuj remis” z paskiem głosowania, licznik zbitych figur (mini-ikony SVG) i przewagi materiałowej, obsługa **Drag & Drop** (mysz i dotyk), rysowanie strzałek i kółek taktycznych prawym przyciskiem myszy (4 kolory), dźwięki Web Audio API (w tym sygnał remisu). |
 | **Publikacja** | Vite buduje statyczną paczkę z favikoną SVG i metatagami Open Graph. GitHub Actions publikuje katalog `dist/` po testach jednostkowych, integracyjnych i end-to-end. |
 
 ---
 
 ## 2. Analiza braków — czego jeszcze nie ma
 
-### A. Luki w regułach i silniku gry (Priorytet krytyczny)
-* **Pat w końcówce 1 na 1:** Obecnie brak legalnych ruchów zawsze eliminuje gracza. Gdy na planszy zostaje już tylko dwóch graczy, pat powinien kończyć partię **remisem**, a nie przyznawać wygraną przeciwnikowi.
-* **Automatyczne warunki remisu:** Brak wykrywania:
-  * **niewystarczającego materiału** (np. K vs K, K+B vs K, K+N vs K), co w grze z botami może prowadzić do nieskończonych końcówek,
-  * **trzykrotnego powtórzenia pozycji**,
-  * **zasady 50 ruchów** (bez bicia i ruchu pionkiem).
-* **Akcje „Poddaj się” i „Zaproponuj remis”:** Brak możliwości dobrowolnej rezygnacji z partii (z natychmiastowym zniknięciem figur gracza) oraz głosowania za remisem (wymagającego zgody wszystkich żywych graczy).
-* **Szach z odsłony po eliminacji:** Gdy gracz odpada na czas lub się poddaje i jego figury znikają, może odsłonić linię ataku jednego rywala na króla drugiego. Silnik powinien po każdej eliminacji ponownie przeliczać stan szacha/mata dla wszystkich pozostałych graczy.
-
-### B. Stabilność P2P i trwałość stanu
+### A. Stabilność P2P i trwałość stanu
 * **Brak auto-zapisu (`localStorage`):** Odświeżenie karty (F5) przerywa długą partię lokalną lub resetuje stan Hosta w pokoju P2P.
 * **Brak przycisku „Rewanż”:** Po zakończeniu partii online gracze muszą ręcznie resetować grę i przesiadać się na inne kolory.
 * **Synchronizacja zegarów pod kątem lagu:** Czas odliczany jest lokalnie na każdym kliencie; przy większym opóźnieniu sieciowym może dochodzić do rozjazdu o 1–2 sekundy bez okresowej korekty timestampem od Hosta.
 * **Diagnostyka WebRTC:** Brak informacji o jakości połączenia oraz ręcznego przełącznika przekaźnika sygnalizacji (Nostr / MQTT) w razie problemów z NAT/LTE.
 
-### C. Analiza, UX i urządzenia mobilne
+### B. Analiza, UX i urządzenia mobilne
 * **Brak trybu Replay (przewijania historii):** Lista ruchów jest tylko do odczytu — nie można kliknąć wcześniejszego ruchu ani użyć strzałek `←` / `→`, aby obejrzeć przebieg partii.
 * **Brak eksportu/importu partii (`PGN3` / `FEN3`):** Niemożliwe jest skopiowanie zapisu partii lub wklejenie konkretnej pozycji do analizy.
 * **Brak wspomagania rozetki dla nowych graczy:** Centralne 6 pól jest trudne do opanowania; brakuje opcjonalnego trybu podświetlania rozgałęzionych przekątnych lub zagrożonych pól (np. kolorowe kropki atakujących).
 * **Komfort na ekranach dotykowych (Mobile):** Na telefonie brakuje prawego przycisku myszy (strzałki taktyczne są niedostępne), a długi panel boczny wymaga przewijania zamiast kompaktowych zakładek.
 
-### D. Rozwój Bota AI
+### C. Rozwój Bota AI
 * **Efekt horyzontu:** Brak przeszukiwania cichego (*Quiescence Search*) dla sekwencji bić, przez co bot na niższych/średnich poziomach potrafi przeoczyć odbicie na końcu głębokości.
 * **Brak tablicy transpozycji (Zobrist Hashing):** Powtarzające się pozycje w drzewie są przeliczane wielokrotnie.
 * **Brak książki debiutów:** Bot zawsze liczy pierwsze ruchy od zera, co spowalnia otwarcie i zmniejsza różnorodność partii.
@@ -49,14 +40,14 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
 
 ## 3. Plan rozwoju (Roadmapa)
 
-### Etap 1 — `v1.0` Stabilność reguł i publikacja (Najbliższe kroki)
-* [ ] **Poprawka pata 1v1:** Rozróżnienie pata w 3 osoby (eliminacja/pauza) od pata w 2 osoby (remis).
-* [ ] **Wykrywanie remisów:** Niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji.
-* [ ] **Przyciski „Poddaj się” i „Remis”:** Pełna obsługa lokalna oraz głosowanie P2P w pokoju online.
-* [ ] **Przeliczanie szacha po eliminacji:** Weryfikacja odkrytych szachów/matów po zniknięciu figur gracza, który przegrał na czas lub się poddał.
+### Etap 1 — `v1.0` Stabilność reguł i publikacja (Zrealizowane)
+* [x] **Poprawka pata 1v1:** Rozróżnienie pata w 3 osoby (eliminacja/pauza) od pata w 2 osoby (remis).
+* [x] **Wykrywanie remisów:** Niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji.
+* [x] **Przyciski „Poddaj się” i „Remis”:** Pełna obsługa lokalna oraz głosowanie P2P w pokoju online.
+* [x] **Przeliczanie szacha po eliminacji:** Weryfikacja odkrytych szachów/matów po zniknięciu figur gracza, który przegrał na czas lub się poddał.
 * [x] **Automatyzacja publikacji na GitHub Pages** przez GitHub Actions po przejściu trzech poziomów testów.
 
-### Etap 2 — `v1.1` Trwałość stanu, Rewanż i Analiza
+### Etap 2 — `v1.1` Trwałość stanu, Rewanż i Analiza (Najbliższe kroki)
 * [ ] **Auto-zapis w `localStorage`:** Automatyczne zapisywanie stanu partii po każdym ruchu i ekran „Wznów ostatnią grę” po odświeżeniu.
 * [ ] **Rewanż z rotacją kolorów:** Przycisk po zakończeniu partii, który automatycznie przesuwa graczy (Białe → Czarne → Czerwone) i startuje nową rundę.
 * [ ] **Interaktywna historia (Replay):** Przewijanie partii kliknięciem na ruch lub klawiszami `←` / `→` / `Home` / `End`.

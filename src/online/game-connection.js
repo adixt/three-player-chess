@@ -45,7 +45,10 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         playTone('chat');
         game.renderStatus();
       },
-      onPeerDeparted: (peerId) => releaseSeats(game.seats, peerId),
+      onPeerDeparted(peerId) {
+        releaseSeats(game.seats, peerId);
+        game.clearDrawVotes();
+      },
       onPeerLeave(nick) {
         chat.system(`${nick} opuścił pokój.`);
         broadcast();
@@ -71,6 +74,12 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         chat.add(data.author || 'Gracz', data.text || '', false, data.seatId);
         playTone('chat');
       },
+      onResign(_data, peerId) {
+        if (room.isHost()) game.resignPeer(peerId);
+      },
+      onDraw(data, peerId) {
+        if (room.isHost()) game.handleDrawPeer(peerId, data?.action || 'toggle');
+      },
     },
   });
 
@@ -88,6 +97,7 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
     const { selfId, hostId } = room.status();
     const taken = applySeatAction(game.seats, seatId, action, peerId, nick, hostId);
     if (taken && peerId === selfId) board.rotate(PLAYERS[seatId].rotView);
+    game.clearDrawVotes();
     broadcast();
     game.render();
     game.maybeTriggerBot();
@@ -127,8 +137,27 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
     if (online) room.send('chat', { author, text: clean, seatId });
   }
 
+  function requestResign() {
+    const { online, selfId } = room.status();
+    if (!online) game.resignLocal();
+    else if (room.isHost()) game.resignPeer(selfId);
+    else room.send('resign', {});
+  }
+
+  function requestDraw(action = 'toggle', seatId = null) {
+    const { online, selfId } = room.status();
+    if (!online) {
+      const target = seatId ?? game.getActionableSeat();
+      if (target >= 0) game.voteDraw(target, action);
+    } else if (room.isHost()) {
+      game.handleDrawPeer(selfId, action);
+    } else {
+      room.send('draw', { action });
+    }
+  }
+
   return {
     isHost: room.isHost, status: room.status, join: room.join, leave: room.leave,
-    broadcast, onMove, requestSeatChange, changeNick, sendChat,
+    broadcast, onMove, requestSeatChange, requestResign, requestDraw, changeNick, sendChat,
   };
 }

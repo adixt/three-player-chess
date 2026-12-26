@@ -28,6 +28,7 @@ function trackEvents() {
   const events = Object.fromEntries([
     'onJoin', 'onLeave', 'onHostChanged', 'onPeerJoin', 'onPeerDeparted', 'onPeerLeave',
     'onInvalidCode', 'onConnecting', 'onError', 'onHello', 'onMove', 'onSeat', 'onChat', 'onSync',
+    'onResign', 'onDraw',
   ].map((event) => [event, (...args) => calls.push([event, ...args])]));
   return { calls, events };
 }
@@ -46,7 +47,9 @@ test('room messages carry the peer ID and the lowest connected peer hosts', asyn
   assert.deepEqual(transport.sent, [{ action: 'hello', data: { nick: 'Ada' }, target: 'a' }]);
   transport.receivers.get('hello')({ nick: 'Jan' }, 'a');
   transport.receivers.get('move')({ from: 12, to: 20 }, 'a');
-  assert.deepEqual(calls.slice(-2), [['onHello', 'a', 'Jan'], ['onMove', { from: 12, to: 20 }, 'a']]);
+  transport.receivers.get('resign')({}, 'a');
+  transport.receivers.get('draw')({ action: 'accept' }, 'a');
+  assert.deepEqual(calls.slice(-3), [['onMove', { from: 12, to: 20 }, 'a'], ['onResign', {}, 'a'], ['onDraw', { action: 'accept' }, 'a']]);
 
   transport.leavePeer('a');
   assert.equal(room.isHost(), true);

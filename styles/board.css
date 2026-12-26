@@ -41,6 +41,12 @@
   color: #c8f5c8;
 }
 
+.status-banner.draw {
+  border-color: #4b9ce2;
+  background: rgba(75, 156, 226, 0.16);
+  color: #cfe7fc;
+}
+
 .status-banner.thinking {
   border-color: var(--accent);
   background: rgba(212, 163, 89, 0.13);

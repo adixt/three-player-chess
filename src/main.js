@@ -47,11 +47,13 @@ const chat = createChatPanel({
 });
 const gamePanel = createGamePanel({
   ...controls,
-  ...elements('statusBanner', 'playersList', 'aiLevelLabel'),
+  ...elements('statusBanner', 'playersList', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn'),
   moveHistoryEl: byId('moveHistory'),
   moveCountEl: byId('moveCount'),
   onToggleSeat: (id) => game.toggleSeat(id, roomPanel.getNick()),
   onSeatAction: (id, action) => online.requestSeatChange(id, action),
+  onDrawVote: (id) => online.requestDraw('accept', id),
+  onDeclineDraw: () => online.requestDraw('decline'),
 });
 
 const game = createGameController({
@@ -66,7 +68,9 @@ const game = createGameController({
     updateClock: gamePanel.updateClock,
     isAutoRotateEnabled: () => controls.autoRotateToggle.checked,
     playTone: sounds.play,
+    onSystemMessage: chat.system,
     onTimeout: (owner) => chat.system(`${PLAYERS[owner].name} przekroczyli czas i odpadają z gry!`),
+    onResign: (owner) => chat.system(`${PLAYERS[owner].name} poddali partię i odpadają z gry.`),
     syncControls(level, timeControl) {
       controls.aiLevelSlider.value = String(level);
       controls.timeControlSelect.value = timeControl;
@@ -91,6 +95,8 @@ controls.soundBtn.addEventListener('click', () => {
 controls.pauseBtn.addEventListener('click', game.togglePause);
 controls.undoBtn.addEventListener('click', game.undo);
 controls.resetBtn.addEventListener('click', game.reset);
+byId('drawBtn').addEventListener('click', () => online.requestDraw('toggle'));
+byId('resignBtn').addEventListener('click', () => online.requestResign());
 
 board.rotate(0);
 game.changeTimeControl(controls.timeControlSelect.value);

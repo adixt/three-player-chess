@@ -163,6 +163,55 @@
   border-top: 1px solid var(--panel-border);
 }
 
+.game-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.draw-offer-bar {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(75, 156, 226, 0.12);
+  border: 1px solid rgba(75, 156, 226, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.draw-offer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #cfe7fc;
+  font-weight: 600;
+}
+
+.draw-offer-votes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.vote-pill {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+  color: var(--muted);
+}
+
+.vote-pill.agreed {
+  border-color: rgba(92, 184, 92, 0.55);
+  background: rgba(92, 184, 92, 0.16);
+  color: #b7f0b7;
+}
+
 .ai-header {
   display: flex;
   justify-content: space-between;
