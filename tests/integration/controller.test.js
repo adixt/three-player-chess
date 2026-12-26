@@ -274,3 +274,24 @@ test('autosave stores moves, clears on reset and restores saved games', () => {
   assert.equal(saved, null);
   assert.ok(cleared >= 1);
 });
+
+test('clock sync payload adjusts guest clock for latency, rejects stale turn and ignores host', () => {
+  const host = makeHarness({ online: true, selfId: 'a', isHost: true });
+  host.game.changeTimeControl('300|3');
+  const payload = host.game.getClockSyncPayload();
+  assert.equal(payload.turn, 0);
+  assert.deepEqual(payload.clocksMs, [300000, 300000, 300000]);
+
+  // Host ignoruje synchronizację od zewnątrz
+  assert.equal(host.game.applyClockSync({ ...payload, clocksMs: [1000, 1000, 1000], clockActive: true }, 50), false);
+  assert.deepEqual(host.game.getClockSyncPayload().clocksMs, [300000, 300000, 300000]);
+
+  // Gość przyjmuje korektę zegara z uwzględnieniem halfRtt
+  const guest = makeHarness({ online: true, selfId: 'b', isHost: false });
+  assert.equal(guest.game.applyClockSync({ ...payload, clocksMs: [250000, 290000, 295000], clockActive: true }, 100), true);
+  assert.deepEqual(guest.game.getClockSyncPayload().clocksMs, [249900, 290000, 295000]);
+
+  // Spóźniony pakiet z inną turą zostaje odrzucony
+  assert.equal(guest.game.applyClockSync({ ...payload, turn: 2, clocksMs: [1000, 1000, 1000], clockActive: true }, 0), false);
+  assert.deepEqual(guest.game.getClockSyncPayload().clocksMs, [249900, 290000, 295000]);
+});

@@ -364,3 +364,74 @@ test('export and import dialog restores PGN3, loads FEN3 and reports invalid inp
   await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
   await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
 });
+
+test('rosette helper and attacker preview highlight lines and threatening pieces', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#rosetteBtn').click();
+  await expect(page.locator('#rosetteBtn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rosette-line')).toHaveCount(12);
+
+  await page.locator('#attackersBtn').click();
+  await expect(page.locator('#boardHelperInfo')).toBeVisible();
+  expect(await page.locator('.attacker-dot').count()).toBeGreaterThan(0);
+
+  await clickSquare(page, 20); // pole e3 atakowane przez białe piony
+  await expect(page.locator('#boardHelperInfo')).toContainText('Białe');
+  await expect(page.locator('.attacker-source-ring').first()).toBeVisible();
+});
+
+test('touch arrow mode draws and clears arrows without moving pieces', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#arrowModeBtn').click();
+  await expect(page.locator('#arrowPalette')).toBeVisible();
+  await page.locator('[data-arrow-color="red"]').click();
+
+  await dragBetween(page, 12, 28, 'left');
+  await expect(page.locator('.annotation-layer line')).toHaveCount(1);
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+
+  await page.locator('#clearArrowsBtn').click();
+  await expect(page.locator('.annotation-layer line')).toHaveCount(0);
+
+  await page.locator('#arrowModeBtn').click();
+  await expect(page.locator('#arrowPalette')).toBeHidden();
+  await dragBetween(page, 12, 28, 'left');
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+});
+
+test('mobile tabs switch sidebar panels on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('#mobileTabs')).toBeVisible();
+  await expect(page.locator('[data-tab-panel="players"]')).toBeVisible();
+  await expect(page.locator('[data-tab-panel="p2p"]')).toBeHidden();
+
+  await page.locator('#mobileTabs [data-tab="p2p"]').click();
+  await expect(page.locator('[data-tab-panel="p2p"]')).toBeVisible();
+  await expect(page.locator('[data-tab-panel="players"]')).toBeHidden();
+
+  await page.locator('#mobileTabs [data-tab="chat"]').click();
+  await expect(page.locator('[data-tab-panel="chat"]')).toBeVisible();
+
+  await page.locator('#mobileTabs [data-tab="history"]').click();
+  await expect(page.locator('[data-tab-panel="history"]')).toBeVisible();
+
+  await page.locator('#mobileTabs [data-tab="ai"]').click();
+  await expect(page.locator('.ai-panel')).toBeVisible();
+  await expect(page.locator('.rules-note')).toBeVisible();
+});
+
+test('P2P connection displays active relay and measures live ping', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+  const second = await context.newPage();
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const link = page.url();
+  await second.goto(link);
+
+  await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
+  await expect(page.locator('#relayBadge')).toHaveText('Nostr');
+  await expect(second.locator('#relayBadge')).toHaveText('Nostr');
+  await expect(page.locator('#pingBadge')).toContainText('ms', { timeout: 15_000 });
+  await expect(second.locator('#pingBadge')).toContainText('ms', { timeout: 15_000 });
+});

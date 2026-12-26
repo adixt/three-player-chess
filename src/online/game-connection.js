@@ -1,5 +1,6 @@
 import { PLAYERS } from '../chess/players.js';
 import { applySeatAction, humanSeat, localSeats, openSeat, releaseSeats } from '../game/seats.js';
+import { createP2PSync } from './p2p-sync.js';
 import { createRoomSession } from './room.js';
 
 export function createGameConnection({ connect, game, board, panel, chat, playTone }) {
@@ -18,9 +19,11 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         panel.setRoomLink(code);
         panel.notice(`Połączono z pokojem ${code}. Wyślij link znajomym!`);
         chat.system(`Dołączyłeś do pokoju ${code}.`);
+        p2pSync.start();
         game.render();
       },
       onLeave(notify) {
+        p2pSync.stop();
         game.seats = localSeats(panel.getNick());
         panel.setRoomLink(null);
         if (notify) {
@@ -31,16 +34,20 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         game.maybeTriggerBot();
       },
       onError(error) {
+        p2pSync.stop();
         panel.notice(`Błąd połączenia P2P: ${error.message || 'brak dostępu do sieci'}`);
         game.renderStatus();
       },
       onHostChanged() {
         chat.system('Przejąłeś rolę Hosta pokoju.');
         broadcast();
+        p2pSync.syncClockNow();
         game.maybeTriggerBot();
       },
       onPeerJoin(peerId) {
         broadcast(peerId);
+        p2pSync.pingNow();
+        p2pSync.syncClockNow();
         chat.system('Nowy gracz dołączył do pokoju.');
         playTone('chat');
         game.renderStatus();
@@ -80,7 +87,25 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
       onDraw(data, peerId) {
         if (room.isHost()) game.handleDrawPeer(peerId, data?.action || 'toggle');
       },
+      onPing(data, peerId) {
+        p2pSync.handlePing(data, peerId);
+      },
+      onPong(data, peerId) {
+        p2pSync.handlePong(data, peerId);
+      },
+      onClock(data, peerId) {
+        p2pSync.handleClock(data, peerId);
+      },
     },
+  });
+
+  const p2pSync = createP2PSync({
+    getStatus: room.status,
+    isHost: room.isHost,
+    send: room.send,
+    getClockPayload: () => game.getClockSyncPayload(),
+    onClockSync: (payload, halfRtt) => game.applyClockSync(payload, halfRtt),
+    onMetricsChange: () => game.renderStatus(),
   });
 
   function broadcast(targetPeer) {
@@ -157,7 +182,10 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
   }
 
   return {
-    isHost: room.isHost, status: room.status, join: room.join, leave: room.leave,
+    isHost: room.isHost,
+    status: () => ({ ...room.status(), ...p2pSync.getMetrics() }),
+    join: room.join,
+    leave: room.leave,
     broadcast, onMove, requestSeatChange, requestResign, requestDraw, changeNick, sendChat,
   };
 }

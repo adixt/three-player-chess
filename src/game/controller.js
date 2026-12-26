@@ -4,6 +4,7 @@ import { evaluateFor } from '../ai/search.js';
 import { Chess3Engine } from '../chess/engine.js';
 import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3 } from '../chess/notation.js';
 import { PLAYERS } from '../chess/players.js';
+import { adjustClocksForLatency } from '../online/p2p-sync.js';
 import { createChessClock } from './chess-clock.js';
 import { createDrawVoting } from './draw-voting.js';
 import {
@@ -373,6 +374,27 @@ export function createGameController({
     return { format, moves: engine.history.length };
   }
 
+  function getClockSyncPayload() {
+    return {
+      ...clock.snapshot(),
+      turn: engine.turn,
+      paused,
+      gameOver: engine.isGameOver,
+      sentAt: Date.now(),
+    };
+  }
+
+  function applyClockSync(payload, halfRttMs = 0) {
+    if (network.isHost() || !payload || payload.turn !== engine.turn) return false;
+    if (!Array.isArray(payload.clocksMs) || payload.clocksMs.length !== 3) return false;
+    const adjusted = adjustClocksForLatency(payload, halfRttMs);
+    clock.restore({ clocksMs: adjusted, clockActive: !!payload.clockActive });
+    for (let i = 0; i < 3; i++) {
+      view.updateClock(i, adjusted[i], clock.baseTimeSec);
+    }
+    return true;
+  }
+
   function serialize() {
     return {
       state: engine.serializeFull(), seats, aiLevel, paused, timeControl,
@@ -414,6 +436,7 @@ export function createGameController({
     exportFen, exportPgn, importNotation,
     canMove, playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,
     tick, resign, resignLocal, resignPeer, voteDraw, handleDrawPeer,
+    getClockSyncPayload, applyClockSync,
     reset, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
   };
 }

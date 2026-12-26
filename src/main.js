@@ -1,6 +1,8 @@
+import { getSquareAttackers } from './chess/board-helpers.js';
 import { Chess3Engine } from './chess/engine.js';
 import { buildMoveGraph } from './chess/move-graph.js';
 import { PLAYERS } from './chess/players.js';
+import { fromId, yaltaLabel } from './chess/squares.js';
 import { createGameController } from './game/controller.js';
 import { createGameStorage } from './game/storage.js';
 import { createGameConnection } from './online/game-connection.js';
@@ -10,6 +12,7 @@ import { createChatPanel } from './ui/chat-panel.js';
 import { createGamePanel } from './ui/game-panel.js';
 import { createGameSounds } from './ui/game-sounds.js';
 import { bindReplayShortcuts } from './ui/keyboard-shortcuts.js';
+import { createMobileTabs } from './ui/mobile-tabs.js';
 import { createNotationDialog } from './ui/notation-dialog.js';
 import { createPromotionDialog } from './ui/promotion-dialog.js';
 import { createResumeDialog } from './ui/resume-dialog.js';
@@ -28,6 +31,25 @@ const promotion = createPromotionDialog({
   cancelButton: byId('promoCancelBtn'),
   onConfirm: (move, type) => game.executeMove(move, type, true),
 });
+const helperInfo = byId('boardHelperInfo');
+function formatAttackersInfo(sq) {
+  if (!helperInfo) return;
+  if (sq === null || sq === undefined) {
+    helperInfo.textContent = 'Najedź lub stuknij pole, aby sprawdzić atakujących.';
+    return;
+  }
+  const { p, f, r } = fromId(sq);
+  const label = yaltaLabel(p, f, r);
+  const state = game.getDisplayState();
+  const attackers = getSquareAttackers(state.board, engine.graph, state.eliminated, sq);
+  if (!attackers.length) {
+    helperInfo.textContent = `${label} — brak ataków`;
+    return;
+  }
+  const desc = attackers.map((a) => `${PLAYERS[a.owner].name} (${a.type})`).join(', ');
+  helperInfo.textContent = `${label} — atakują: ${desc}`;
+}
+
 const board = createBoardView({
   svg: byId('boardSvg'),
   viewButtons: [...document.querySelectorAll('[data-rotate]')],
@@ -36,14 +58,16 @@ const board = createBoardView({
   canMove: (owner) => game.canMove(owner),
   onMove: (move) => game.playLocalMove(move),
   isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen(),
+  onInspectSquare: formatAttackersInfo,
 });
 const roomPanel = createRoomPanel({
-  ...elements('nickInput', 'roomCodeInput', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'leaveRoomBtn'),
-  ...elements('p2pNotice', 'netPill', 'roomRoleTag', 'peerCountLabel', 'activeRoomCode', 'p2pDisconnected', 'p2pConnected'),
-  onJoin: (code) => online.join(code),
+  ...elements('nickInput', 'roomCodeInput', 'relaySelect', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'leaveRoomBtn'),
+  ...elements('p2pNotice', 'netPill', 'roomRoleTag', 'peerCountLabel', 'activeRoomCode', 'relayBadge', 'pingBadge', 'p2pDisconnected', 'p2pConnected'),
+  onJoin: (code, relay) => online.join(code, relay),
   onLeave: () => online.leave(),
   onNickChange: (nick) => online.changeNick(nick),
 });
+createMobileTabs({ nav: byId('mobileTabs'), sidebar: byId('sidebar') });
 const chat = createChatPanel({
   messages: byId('chatMessages'),
   form: byId('chatForm'),
@@ -154,6 +178,41 @@ byId('replayEndBtn').addEventListener('click', () => game.exitReplay());
 byId('copyFenBtn').addEventListener('click', () => copyNotation('fen3'));
 byId('copyPgnBtn').addEventListener('click', () => copyNotation('pgn3'));
 byId('importBtn').addEventListener('click', () => notationDialog.open(game.exportPgn()));
+
+const rosetteBtn = byId('rosetteBtn');
+const attackersBtn = byId('attackersBtn');
+const arrowModeBtn = byId('arrowModeBtn');
+const arrowPalette = byId('arrowPalette');
+
+rosetteBtn.addEventListener('click', () => {
+  const next = !board.getHelpers().rosette;
+  rosetteBtn.classList.toggle('active', next);
+  rosetteBtn.setAttribute('aria-pressed', String(next));
+  board.setHelpers({ rosette: next });
+});
+attackersBtn.addEventListener('click', () => {
+  const next = !board.getHelpers().attackers;
+  attackersBtn.classList.toggle('active', next);
+  attackersBtn.setAttribute('aria-pressed', String(next));
+  helperInfo.classList.toggle('hidden', !next);
+  board.setHelpers({ attackers: next });
+});
+arrowModeBtn.addEventListener('click', () => {
+  const next = !board.isArrowMode();
+  arrowModeBtn.classList.toggle('active', next);
+  arrowModeBtn.setAttribute('aria-pressed', String(next));
+  arrowPalette.classList.toggle('hidden', !next);
+  board.setArrowMode(next);
+});
+arrowPalette.querySelectorAll('[data-arrow-color]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    board.setArrowColor(btn.dataset.arrowColor);
+    arrowPalette.querySelectorAll('[data-arrow-color]').forEach((other) => {
+      other.classList.toggle('active', other === btn);
+    });
+  });
+});
+byId('clearArrowsBtn').addEventListener('click', () => board.clearAnnotations());
 
 bindReplayShortcuts({
   isBlocked: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen(),

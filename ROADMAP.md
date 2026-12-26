@@ -8,26 +8,18 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
 
 | Obszar | Zrealizowane funkcje |
 | :--- | :--- |
-| **Geometria i UI** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, ciemny motyw, responsywny layout. |
-| **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, zabezpieczenie przed biciem króla, eliminacja po szach-macie, czasie lub poddaniu z przeliczaniem odkrytych szachów/matów dla pozostałych graczy, rozróżnienie pata (3 os. vs remis 1 na 1), wykrywanie remisów (niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji, porozumienie graczy), oś czasu (Replay timeline) oraz eksport/import `FEN3` / `PGN3`. |
+| **Geometria i UI** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, ciemny motyw, responsywny layout z dolnymi zakładkami mobilnymi (`< 980px`). |
+| **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, zabezpieczenie przed biciem króla, eliminacja po szach-macie, czasie lub poddaniu z przeliczaniem odkrytych szachów/matów dla pozostałych graczy, rozróżnienie pata (3 os. vs remis 1 na 1), wykrywanie remisów (niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji, porozumienie graczy), oś czasu (Replay timeline), pomocnik rozetki i mapa ataków oraz eksport/import `FEN3` / `PGN3`. |
 | **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w Web Workerze z trybem awaryjnym w głównym wątku, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka, uwzględnianie remisów w ocenie i obsługa propozycji remisu. |
-| **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr + fallback MQTT) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), synchronizowane poddanie, głosowanie za remisem (z czyszczeniem głosów po zmianie miejsca lub wyjściu gracza) i rewanż z rotacją kolorów, czat i szybkie przyciski dyplomacji. |
-| **Funkcje szachowe i UX** | 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10`) z alarmem `<30s` i dziesiątymi sekundy `<20s`, auto-zapis w `localStorage` i ekran „Wznów ostatnią grę”, rewanż z rotacją kolorów, interaktywna historia (Replay kliknięciem i klawiszami `←` / `→` / `Home` / `End`), modal importu/eksportu `FEN3` / `PGN3`, przyciski „Poddaj się” i „Zaproponuj remis” z paskiem głosowania, licznik zbitych figur (mini-ikony SVG) i przewagi materiałowej, obsługa **Drag & Drop** (mysz i dotyk), rysowanie strzałek i kółek taktycznych prawym przyciskiem myszy (4 kolory), dźwięki Web Audio API (w tym sygnał remisu). |
+| **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr / MQTT z ręcznym wyborem przekaźnika) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), synchronizowane poddanie, głosowanie za remisem (z czyszczeniem głosów po zmianie miejsca lub wyjściu gracza), rewanż z rotacją kolorów, okresowa korekta zegarów z kompensacją RTT, diagnostyka pingu i przekaźnika, czat i szybkie przyciski dyplomacji. |
+| **Funkcje szachowe i UX** | 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10`) z alarmem `<30s` i dziesiątymi sekundy `<20s`, auto-zapis w `localStorage` i ekran „Wznów ostatnią grę”, rewanż z rotacją kolorów, interaktywna historia (Replay kliknięciem i klawiszami `←` / `→` / `Home` / `End`), modal importu/eksportu `FEN3` / `PGN3`, pomocnik linii rozetki i podgląd „Kto atakuje”, tryb rysowania strzałek na dotyku (paleta 4 kolorów), przyciski „Poddaj się” i „Zaproponuj remis” z paskiem głosowania, licznik zbitych figur (mini-ikony SVG) i przewagi materiałowej, obsługa **Drag & Drop** (mysz i dotyk), rysowanie strzałek i kółek taktycznych prawym przyciskiem myszy (4 kolory), dźwięki Web Audio API (w tym sygnał remisu). |
 | **Testy i publikacja** | Trzy poziomy testów (jednostkowe, integracyjne, Playwright E2E z testowym przekaźnikiem Nostr). Vite buduje statyczną paczkę z favikoną SVG i metatagami Open Graph, a GitHub Actions (`.github/workflows/pages.yml`) publikuje katalog `dist/` na GitHub Pages. |
 
 ---
 
 ## 2. Analiza braków — czego jeszcze nie ma
 
-### A. Stabilność P2P
-* **Synchronizacja zegarów pod kątem lagu:** Czas odliczany jest lokalnie na każdym kliencie; przy większym opóźnieniu sieciowym może dochodzić do rozjazdu o 1–2 sekundy bez okresowej korekty timestampem od Hosta.
-* **Diagnostyka WebRTC:** Brak informacji o jakości połączenia oraz ręcznego przełącznika przekaźnika sygnalizacji (Nostr / MQTT) w razie problemów z NAT/LTE.
-
-### B. Analiza, UX i urządzenia mobilne
-* **Brak wspomagania rozetki dla nowych graczy:** Centralne 6 pól jest trudne do opanowania; brakuje opcjonalnego trybu podświetlania rozgałęzionych przekątnych lub zagrożonych pól (np. kolorowe kropki atakujących).
-* **Komfort na ekranach dotykowych (Mobile):** Na telefonie brakuje prawego przycisku myszy (strzałki taktyczne są niedostępne), a długi panel boczny wymaga przewijania zamiast kompaktowych zakładek.
-
-### C. Rozwój Bota AI
+### A. Rozwój Bota AI
 * **Efekt horyzontu:** Brak przeszukiwania cichego (*Quiescence Search*) dla sekwencji bić, przez co bot na niższych/średnich poziomach potrafi przeoczyć odbicie na końcu głębokości.
 * **Brak tablicy transpozycji (Zobrist Hashing):** Powtarzające się pozycje w drzewie są przeliczane wielokrotnie.
 * **Brak książki debiutów:** Bot zawsze liczy pierwsze ruchy od zera, co spowalnia otwarcie i zmniejsza różnorodność partii.
@@ -49,13 +41,13 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
 * [x] **Interaktywna historia (Replay):** Przewijanie partii kliknięciem na ruch lub klawiszami `←` / `→` / `Home` / `End`.
 * [x] **Eksport i import (`PGN3` / `FEN3`):** Kopiowanie zapisu partii do schowka oraz wklejanie pozycji do analizy.
 
-### Etap 3 — `v1.2` Mobile UX i Czytelność Planszy (Najbliższe kroki)
-* [ ] **Zakładki mobilne:** Na ekranach `< 980px` zwinięcie panelu bocznego do dolnych zakładek (*Gracze / P2P / Czat / Historia / AI*).
-* [ ] **Pomocnik rozetki:** Opcjonalny przełącznik „Pokaż linie rozetki” i podgląd „Kto atakuje to pole”.
-* [ ] **Strzałki na dotyku:** Opcjonalny przycisk „Tryb rysowania strzałek” dla użytkowników telefonów i tabletów.
-* [ ] **Korekta zegarów P2P:** Okresowa synchronizacja czasu z timestampem Hosta + wskaźnik pingu/połączenia.
+### Etap 3 — `v1.2` Mobile UX i Czytelność Planszy (Zrealizowane)
+* [x] **Zakładki mobilne:** Na ekranach `< 980px` zwinięcie panelu bocznego do dolnych zakładek (*Gracze / P2P / Czat / Historia / AI*).
+* [x] **Pomocnik rozetki:** Opcjonalny przełącznik „Linie rozetki” i podgląd „Kto atakuje”.
+* [x] **Strzałki na dotyku:** Opcjonalny przycisk „Tryb strzałek” z paletą 4 kolorów dla użytkowników telefonów i tabletów.
+* [x] **Korekta zegarów P2P:** Okresowa synchronizacja czasu z timestampem Hosta + wskaźnik pingu i ręczny wybór przekaźnika (`Auto / Nostr / MQTT`).
 
-### Etap 4 — `v2.0` Zaawansowane AI i Tryby Turniejowe
+### Etap 4 — `v2.0` Zaawansowane AI i Tryby Turniejowe (Najbliższe kroki)
 * [ ] **Ulepszenie silnika AI:** Dodanie *Quiescence Search* (bicia na liściach), tablicy transpozycji (Zobrist) i lekkiej książki debiutów.
 * [ ] **Konfigurowalne warianty zasad:** Przełącznik przed startem partii:
   * *Klasyczny* (figury zmatowanego znikają — obecny domyślny),
@@ -76,4 +68,5 @@ Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publik
   * promocję piona oraz zniknięcie pokonanego gracza po macie, czasie lub poddaniu,
   * głosowanie za remisem P2P (propozycja, odrzucenie, jednomyślna akceptacja),
   * automatyczne wykrywanie remisów (pat 1 na 1, niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie),
-  * wznowienie zapisanej partii po odświeżeniu (F5), rewanż z rotacją kolorów, interaktywny Replay oraz eksport/import `FEN3` / `PGN3`.
+  * wznowienie zapisanej partii po odświeżeniu (F5), rewanż z rotacją kolorów, interaktywny Replay oraz eksport/import `FEN3` / `PGN3`,
+  * zakładki mobilne (`< 980px`), pomocnik rozetki i podgląd atakujących, tryb strzałek na dotyku oraz wskaźnik pingu/przekaźnika P2P.
