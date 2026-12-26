@@ -178,12 +178,13 @@ test('two browsers join by link, exchange moves and chat, then transfer hosting'
 
   await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
   await expect(second.locator('#netPill')).toContainText('2 os.');
-  const firstIsHost = (await page.locator('#roomRoleTag').textContent()) === 'Jesteś Hostem';
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent())?.includes('Host');
   const [host, guest] = firstIsHost ? [page, second] : [second, page];
-  await expect(guest.locator('#roomRoleTag')).toHaveText('Gość');
+  await expect(guest.locator('#roomRoleTag')).toContainText('Gość');
   await expect(guest.locator('#resetBtn')).toBeDisabled();
   await guest.locator('[data-take-seat="1"]').click();
   await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
+  await expect(guest.locator('#roomRoleTag')).toHaveText('Gość');
   await guest.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
 
   await clickSquare(host, 12);
@@ -201,4 +202,294 @@ test('two browsers join by link, exchange moves and chat, then transfer hosting'
   await expect(guest.locator('#roomRoleTag')).toHaveText('Jesteś Hostem');
   await expect(guest.locator('#resetBtn')).toBeEnabled();
   await expect(guest.locator('#moveCount')).toHaveText('2 ruchów');
+});
+
+test('local players can resign and agree on a draw', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('.piece-group.piece-p0')).toHaveCount(0);
+  await expect(page.locator('#moveHistory li').last()).toContainText('poddanie');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czarne');
+
+  await page.locator('#drawBtn').click();
+  await expect(page.locator('#drawOfferBar')).toBeVisible();
+  await expect(page.locator('#drawOfferBar')).toContainText('Propozycja remisu (1/2)');
+  await page.locator('[data-draw-vote="2"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+  await expect(page.locator('#statusBanner')).toHaveClass(/draw/);
+  await expect(page.locator('#drawBtn')).toBeDisabled();
+  await expect(page.locator('#resignBtn')).toBeDisabled();
+});
+
+test('two browsers negotiate a draw and resign over P2P', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+  const second = await context.newPage();
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const link = page.url();
+  await second.goto(link);
+
+  await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
+  await expect(second.locator('#netPill')).toContainText('2 os.');
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent())?.includes('Host');
+  const [host, guest] = firstIsHost ? [page, second] : [second, page];
+  await guest.locator('[data-take-seat="1"]').click();
+  await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
+
+  await host.locator('#drawBtn').click();
+  await expect(guest.locator('#drawOfferBar')).toBeVisible();
+  await guest.locator('[data-decline-draw]').click();
+  await expect(host.locator('#drawOfferBar')).toBeHidden();
+
+  await host.locator('#drawBtn').click();
+  await expect(guest.locator('#drawBtn')).toHaveText('Zaakceptuj remis');
+  await guest.locator('#drawBtn').click();
+  await expect(host.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+  await expect(guest.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+
+  await host.locator('#resetBtn').click();
+  await expect(guest.locator('#resignBtn')).toBeEnabled();
+  await guest.locator('#resignBtn').click();
+  await expect(host.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(guest.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(host.locator('#moveHistory li').last()).toContainText('poddanie');
+  await expect(guest.locator('#moveHistory li').last()).toContainText('poddanie');
+});
+
+test('autosave prompts to resume after reload and clears after reset', async ({ page }) => {
+  await useHumanSeats(page);
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+
+  await page.reload();
+  const resumeDialog = page.getByRole('dialog', { name: 'Wznów ostatnią grę' });
+  await expect(resumeDialog).toBeVisible();
+  await page.locator('#resumeGameBtn').click();
+  await expect(resumeDialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+  await expect(page.locator('#moveHistory li')).toHaveText('1. B e2-e4');
+
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await page.reload();
+  await expect(resumeDialog).toBeHidden();
+});
+
+test('interactive replay navigates history via clicks, buttons and keyboard', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+  await clickSquare(page, 76);
+  await clickSquare(page, 92);
+  await expect(page.locator('#moveCount')).toHaveText('3 ruchów');
+
+  await page.locator('#moveHistory li[data-ply="1"]').click();
+  await expect(page.locator('#statusBanner')).toHaveClass(/replay/);
+  await expect(page.locator('#statusBanner')).toContainText('ruch 1/3');
+  await expect(page.locator('#moveHistory li[data-ply="1"]')).toHaveClass(/active-ply/);
+
+  await page.keyboard.press('Home');
+  await expect(page.locator('#statusBanner')).toContainText('pozycja startowa');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#statusBanner')).toContainText('ruch 1/3');
+  await page.locator('#replayNextBtn').click();
+  await expect(page.locator('#statusBanner')).toContainText('ruch 2/3');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#statusBanner')).toContainText('ruch 1/3');
+  await page.keyboard.press('End');
+  await expect(page.locator('#statusBanner')).not.toHaveClass(/replay/);
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Białe');
+});
+
+test('rematch rotates colors after a finished game', async ({ page }) => {
+  await page.locator('[data-toggle-kind="2"]').click(); // Białe=Człowiek, Czarne=Bot AI, Czerwone=Człowiek
+  await page.locator('#nickInput').fill('Ada');
+  await page.locator('#nickInput').press('Tab');
+
+  await expect(page.locator('.player-card').nth(1)).toContainText('Bot AI');
+  await page.locator('#drawBtn').click();
+  await page.locator('[data-draw-vote="2"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+
+  await expect(page.locator('#rematchBtn')).toBeVisible();
+  await page.locator('#rematchBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('.player-card').nth(2)).toContainText('Bot AI');
+  await expect(page.locator('#rematchBtn')).toBeHidden();
+});
+
+test('export and import dialog restores PGN3, loads FEN3 and reports invalid input', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+
+  await page.locator('#importBtn').click();
+  const dialog = page.getByRole('dialog', { name: 'Import / Eksport (FEN3 / PGN3)' });
+  await expect(dialog).toBeVisible();
+  const pgn = await page.locator('#notationInput').inputValue();
+  expect(pgn).toContain('W:e2-e4');
+  await page.locator('#showFenBtn').click();
+  const fen = await page.locator('#notationInput').inputValue();
+  expect(fen).toContain(';');
+
+  // Błędny zapis pokazuje komunikat i zostawia dialog otwarty
+  await page.locator('#notationInput').fill('1. W:e2-e9');
+  await page.locator('#importApplyBtn').click();
+  await expect(page.locator('#importNotice')).toHaveClass(/error/);
+  await expect(dialog).toBeVisible();
+  await page.locator('#importCloseBtn').click();
+
+  // Reset i import PGN3
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await page.locator('#importBtn').click();
+  await page.locator('#notationInput').fill(pgn);
+  await page.locator('#importApplyBtn').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#moveHistory li').last()).toHaveText('2. Cz d7-d6');
+
+  // Import FEN3
+  await page.locator('#importBtn').click();
+  await page.locator('#notationInput').fill(fen);
+  await page.locator('#importApplyBtn').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+});
+
+test('rosette helper and attacker preview highlight lines and threatening pieces', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#rosetteBtn').click();
+  await expect(page.locator('#rosetteBtn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rosette-line')).toHaveCount(12);
+
+  await page.locator('#attackersBtn').click();
+  await expect(page.locator('#boardHelperInfo')).toBeVisible();
+  expect(await page.locator('.attacker-dot').count()).toBeGreaterThan(0);
+
+  await clickSquare(page, 20); // pole e3 atakowane przez białe piony
+  await expect(page.locator('#boardHelperInfo')).toContainText('Białe');
+  await expect(page.locator('.attacker-source-ring').first()).toBeVisible();
+});
+
+test('touch arrow mode draws and clears arrows without moving pieces', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#arrowModeBtn').click();
+  await expect(page.locator('#arrowPalette')).toBeVisible();
+  await page.locator('[data-arrow-color="red"]').click();
+
+  await dragBetween(page, 12, 28, 'left');
+  await expect(page.locator('.annotation-layer line')).toHaveCount(1);
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+
+  await page.locator('#clearArrowsBtn').click();
+  await expect(page.locator('.annotation-layer line')).toHaveCount(0);
+
+  await page.locator('#arrowModeBtn').click();
+  await expect(page.locator('#arrowPalette')).toBeHidden();
+  await dragBetween(page, 12, 28, 'left');
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+});
+
+test('mobile tabs switch sidebar panels on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('#mobileTabs')).toBeVisible();
+  await expect(page.locator('[data-tab-panel="players"]')).toBeVisible();
+  await expect(page.locator('[data-tab-panel="p2p"]')).toBeHidden();
+
+  await page.locator('#mobileTabs [data-tab="p2p"]').click();
+  await expect(page.locator('[data-tab-panel="p2p"]')).toBeVisible();
+  await expect(page.locator('[data-tab-panel="players"]')).toBeHidden();
+
+  await page.locator('#mobileTabs [data-tab="chat"]').click();
+  await expect(page.locator('[data-tab-panel="chat"]')).toBeVisible();
+
+  await page.locator('#mobileTabs [data-tab="history"]').click();
+  await expect(page.locator('[data-tab-panel="history"]')).toBeVisible();
+
+  await page.locator('#mobileTabs [data-tab="ai"]').click();
+  await expect(page.locator('.ai-panel')).toBeVisible();
+  await expect(page.locator('.rules-note')).toBeVisible();
+});
+
+test('P2P connection displays active relay and measures live ping', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+  const second = await context.newPage();
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const link = page.url();
+  await second.goto(link);
+
+  await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
+  await expect(page.locator('#relayBadge')).toHaveText('Nostr');
+  await expect(second.locator('#relayBadge')).toHaveText('Nostr');
+  await expect(page.locator('#pingBadge')).toContainText('ms', { timeout: 15_000 });
+  await expect(second.locator('#pingBadge')).toContainText('ms', { timeout: 15_000 });
+});
+
+test('rule variants turn eliminated pieces into dead obstacles and lock mid-game', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#variantSelect').selectOption('dead-obstacles');
+  await expect(page.locator('#variantSelect')).toHaveValue('dead-obstacles');
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#variantSelect')).toBeDisabled();
+
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(page.locator('.piece-group.piece-p3')).toHaveCount(16);
+
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#variantSelect')).toBeEnabled();
+  await page.locator('#variantSelect').selectOption('sudden-death');
+  await expect(page.locator('#variantSelect')).toHaveValue('sudden-death');
+});
+
+test('shared replay link opens read-only spectator mode and exits cleanly', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await useHumanSeats(page);
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+
+  await page.locator('#shareReplayBtn').click();
+  const importDialog = page.getByRole('dialog', { name: 'Import / Eksport (FEN3 / PGN3)' });
+  const copiedMsg = page.locator('#chatMessages').getByText('Skopiowano link do powtórki do schowka.');
+  await expect(copiedMsg.or(importDialog)).toBeVisible();
+  const shareUrl = (await importDialog.isVisible())
+    ? await page.locator('#notationInput').inputValue()
+    : await page.evaluate(() => navigator.clipboard.readText());
+  expect(shareUrl).toContain('replay=');
+
+  const viewer = await context.newPage();
+  await viewer.goto(shareUrl);
+  await expect(viewer.locator('#spectatorBar')).toBeVisible();
+  await expect(viewer.locator('#netPill')).toHaveText('Powtórka (Obserwator)');
+  await expect(viewer.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(viewer.locator('#resignBtn')).toBeDisabled();
+
+  await viewer.keyboard.press('Home');
+  await expect(viewer.locator('#statusBanner')).toContainText('pozycja startowa');
+  await viewer.keyboard.press('ArrowRight');
+  await expect(viewer.locator('#statusBanner')).toContainText('ruch 1/2');
+  await viewer.keyboard.press('End');
+  await expect(viewer.locator('#statusBanner')).not.toHaveClass(/replay/);
+
+  await viewer.locator('#exitSpectatorBtn').click();
+  await expect(viewer.locator('#spectatorBar')).toBeHidden();
+  await expect(viewer).not.toHaveURL(/replay=/);
+  await expect(viewer.locator('#moveCount')).toHaveText('0 ruchów');
 });

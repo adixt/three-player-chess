@@ -28,15 +28,26 @@ function trackEvents() {
   const events = Object.fromEntries([
     'onJoin', 'onLeave', 'onHostChanged', 'onPeerJoin', 'onPeerDeparted', 'onPeerLeave',
     'onInvalidCode', 'onConnecting', 'onError', 'onHello', 'onMove', 'onSeat', 'onChat', 'onSync',
+    'onResign', 'onDraw', 'onPing', 'onPong', 'onClock',
   ].map((event) => [event, (...args) => calls.push([event, ...args])]));
   return { calls, events };
 }
 
 test('room messages carry the peer ID and the lowest connected peer hosts', async () => {
   const transport = fakeRoom('b');
+  const relays = [];
   const { calls, events } = trackEvents();
-  const room = createRoomSession({ connect: async () => transport, getNick: () => 'Ada', events });
-  await room.join(' szachy-1234 ');
+  const room = createRoomSession({
+    connect: async (_code, relay) => {
+      relays.push(relay);
+      return { ...transport, relay };
+    },
+    getNick: () => 'Ada',
+    events,
+  });
+  await room.join(' szachy-1234 ', 'mqtt');
+  assert.deepEqual(relays, ['mqtt']);
+  assert.equal(room.status().relay, 'mqtt');
   assert.equal(room.status().code, 'SZACHY-1234');
   assert.equal(room.isHost(), true);
 
@@ -46,7 +57,19 @@ test('room messages carry the peer ID and the lowest connected peer hosts', asyn
   assert.deepEqual(transport.sent, [{ action: 'hello', data: { nick: 'Ada' }, target: 'a' }]);
   transport.receivers.get('hello')({ nick: 'Jan' }, 'a');
   transport.receivers.get('move')({ from: 12, to: 20 }, 'a');
-  assert.deepEqual(calls.slice(-2), [['onHello', 'a', 'Jan'], ['onMove', { from: 12, to: 20 }, 'a']]);
+  transport.receivers.get('resign')({}, 'a');
+  transport.receivers.get('draw')({ action: 'accept' }, 'a');
+  transport.receivers.get('ping')({ id: 1, t: 10 }, 'a');
+  transport.receivers.get('pong')({ id: 1, t: 10 }, 'a');
+  transport.receivers.get('clk')({ turn: 0, clocksMs: [1, 2, 3] }, 'a');
+  assert.deepEqual(calls.slice(-6), [
+    ['onMove', { from: 12, to: 20 }, 'a'],
+    ['onResign', {}, 'a'],
+    ['onDraw', { action: 'accept' }, 'a'],
+    ['onPing', { id: 1, t: 10 }, 'a'],
+    ['onPong', { id: 1, t: 10 }, 'a'],
+    ['onClock', { turn: 0, clocksMs: [1, 2, 3] }, 'a'],
+  ]);
 
   transport.leavePeer('a');
   assert.equal(room.isHost(), true);

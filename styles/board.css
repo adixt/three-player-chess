@@ -41,6 +41,18 @@
   color: #c8f5c8;
 }
 
+.status-banner.draw {
+  border-color: #4b9ce2;
+  background: rgba(75, 156, 226, 0.16);
+  color: #cfe7fc;
+}
+
+.status-banner.replay {
+  border-color: #b77cf2;
+  background: rgba(183, 124, 242, 0.16);
+  color: #e4d1fa;
+}
+
 .status-banner.thinking {
   border-color: var(--accent);
   background: rgba(212, 163, 89, 0.13);
@@ -185,6 +197,105 @@
   stroke: #fff0d8;
 }
 
-.annotation-layer {
+.piece-p3 .piece-shape {
+  fill: #78746d;
+  stroke: #252320;
+  opacity: 0.88;
+}
+
+.annotation-layer,
+.helper-layer {
   pointer-events: none;
+}
+
+.board-toolbar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.board-toolbar .btn.active {
+  background: rgba(212, 163, 89, 0.24);
+  border-color: var(--accent);
+  color: #ffe3b3;
+}
+
+.arrow-palette {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+}
+
+.color-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.color-dot.green { background: #41c65c; }
+.color-dot.red { background: #eb4c46; }
+.color-dot.blue { background: #4299f0; }
+.color-dot.amber { background: #f2b83a; }
+.color-dot.active { border-color: #fff; transform: scale(1.12); }
+
+.board-helper-info {
+  width: 100%;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #e9d7b6;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+
+.overlay-rosette-dark { fill: rgba(140, 88, 224, 0.28); }
+.overlay-rosette-light { fill: rgba(66, 153, 240, 0.28); }
+.overlay-inspect { fill: rgba(240, 194, 101, 0.34); }
+
+.rosette-line {
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 6 4;
+  opacity: 0.85;
+}
+
+.rosette-line.rosette-dark { stroke: #b77cf2; }
+.rosette-line.rosette-light { stroke: #5cb4ff; }
+
+.attacker-dot { stroke: #111; stroke-width: 0.8; }
+.attacker-dot.attacker-p0 { fill: #fbf8f1; }
+.attacker-dot.attacker-p1 { fill: #242529; stroke: #e3d6be; }
+.attacker-dot.attacker-p2 { fill: #e03c37; stroke: #ffe6df; }
+
+.attacker-source-ring { fill: none; stroke-width: 3; opacity: 0.92; }
+.attacker-source-ring.attacker-p0 { stroke: #fbf8f1; }
+.attacker-source-ring.attacker-p1 { stroke: #a7b0be; }
+.attacker-source-ring.attacker-p2 { stroke: #f16a65; }
+
+.spectator-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(183, 124, 242, 0.16);
+  border: 1px solid rgba(183, 124, 242, 0.48);
+  color: #eadbfa;
+  font-size: 0.8rem;
+  font-weight: 600;
 }

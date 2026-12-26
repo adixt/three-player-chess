@@ -49,6 +49,14 @@ export function createGameSounds() {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
         osc.start(now);
         osc.stop(now + 0.32);
+      } else if (type === 'draw') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(392, now);
+        osc.frequency.setValueAtTime(494, now + 0.09);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.start(now);
+        osc.stop(now + 0.28);
       } else if (type === 'chat') {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(720, now);

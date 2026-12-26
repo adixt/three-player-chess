@@ -1,15 +1,33 @@
 import { createBoardGraphics } from './board-graphics.js';
 
-export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isPromotionOpen }) {
+export function createBoardView({
+  svg, viewButtons, engine, getDisplayState = () => engine, canMove, onMove, isPromotionOpen, onInspectSquare,
+}) {
   const graphics = createBoardGraphics(svg, viewButtons);
   let selectedSq = null;
   let legalMovesForSelected = [];
   let dragState = null;
   let annotations = [];
   let arrowDrag = null;
+  let arrowMode = false;
+  let arrowColor = 'green';
+  let showRosette = false;
+  let showAttackers = false;
+  let inspectedSq = null;
 
   function renderBoard() {
-    graphics.render({ engine, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag });
+    graphics.render({
+      engine: getDisplayState(),
+      graph: engine.graph,
+      selectedSq,
+      legalMovesForSelected,
+      dragState,
+      annotations,
+      arrowDrag,
+      showRosette,
+      showAttackers,
+      inspectedSq,
+    });
   }
 
   function renderAnnotations() {
@@ -22,16 +40,33 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
     if (e.ctrlKey || e.metaKey) return 'amber';
     return 'green';
   }
+
+  function updateInspectedSquare(sq) {
+    if (!showAttackers || sq === inspectedSq) return;
+    inspectedSq = sq;
+    renderBoard();
+    onInspectSquare?.(sq);
+  }
+
   svg.addEventListener('contextmenu', (e) => e.preventDefault());
 
   svg.addEventListener('pointerdown', (e) => {
     if (isPromotionOpen()) return;
     const { square: sq } = graphics.hitTest(e);
 
-    // Prawy przycisk myszy -> strzałka lub pierścień taktyczny
-    if (e.button === 2) {
+    const drawArrow = e.button === 2 || (arrowMode && e.button === 0);
+    if (drawArrow) {
       if (sq !== null) {
-        arrowDrag = { fromSq: sq, toSq: sq, color: colorFromModifiers(e) };
+        arrowDrag = {
+          fromSq: sq,
+          toSq: sq,
+          color: e.button === 2 ? colorFromModifiers(e) : arrowColor,
+          pointerId: e.pointerId,
+          isRightClick: e.button === 2,
+        };
+        try {
+          svg.setPointerCapture(e.pointerId);
+        } catch (_err) {}
         renderAnnotations();
       }
       return;
@@ -39,7 +74,6 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
 
     if (e.button !== 0) return;
 
-    // LPM czyści strzałki taktyczne
     if (annotations.length > 0) {
       annotations = [];
       renderAnnotations();
@@ -48,11 +82,11 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
     if (sq === null) {
       selectedSq = null;
       legalMovesForSelected = [];
+      updateInspectedSquare(null);
       renderBoard();
       return;
     }
 
-    // Jeśli kliknięto legalny cel dla już zaznaczonej figury — wykonaj od razu
     if (selectedSq !== null) {
       const chosen = legalMovesForSelected.find((m) => m.to === sq);
       if (chosen) {
@@ -67,7 +101,6 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
       const wasAlreadySelected = selectedSq === sq;
       selectedSq = sq;
       legalMovesForSelected = engine.getLegalMoves(sq);
-
       dragState = {
         fromSq: sq,
         piece,
@@ -81,10 +114,18 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
       try {
         svg.setPointerCapture(e.pointerId);
       } catch (_err) {}
+      if (showAttackers) {
+        inspectedSq = sq;
+        onInspectSquare?.(sq);
+      }
       renderBoard();
     } else {
       selectedSq = null;
       legalMovesForSelected = [];
+      if (showAttackers) {
+        inspectedSq = sq;
+        onInspectSquare?.(sq);
+      }
       renderBoard();
     }
   });
@@ -94,14 +135,20 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
     const sq = pos.square;
 
     if (arrowDrag) {
-      if (sq !== null && sq !== arrowDrag.toSq) {
-        arrowDrag.toSq = sq;
-        renderAnnotations();
+      if (arrowDrag.isRightClick || e.pointerId === arrowDrag.pointerId) {
+        if (sq !== null && sq !== arrowDrag.toSq) {
+          arrowDrag.toSq = sq;
+          renderAnnotations();
+        }
       }
       return;
     }
 
-    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    if (!dragState) {
+      if (showAttackers) updateInspectedSquare(sq);
+      return;
+    }
+    if (e.pointerId !== dragState.pointerId) return;
 
     const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
     if (!dragState.active && dist > 6) {
@@ -120,18 +167,18 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
   });
 
   function finishPointer(e) {
-    if (arrowDrag && e.button === 2) {
+    if (arrowDrag && (arrowDrag.isRightClick ? e.button === 2 : e.pointerId === arrowDrag.pointerId)) {
       const { square: endSq } = graphics.hitTest(e);
       const finalTo = endSq !== null ? endSq : arrowDrag.toSq;
       const existingIdx = annotations.findIndex(
         (a) => a.from === arrowDrag.fromSq && a.to === finalTo && a.color === arrowDrag.color
       );
-      if (existingIdx >= 0) {
-        annotations.splice(existingIdx, 1);
-      } else {
-        annotations.push({ from: arrowDrag.fromSq, to: finalTo, color: arrowDrag.color });
-      }
+      if (existingIdx >= 0) annotations.splice(existingIdx, 1);
+      else annotations.push({ from: arrowDrag.fromSq, to: finalTo, color: arrowDrag.color });
       arrowDrag = null;
+      try {
+        svg.releasePointerCapture(e.pointerId);
+      } catch (_err) {}
       renderAnnotations();
       return;
     }
@@ -172,7 +219,40 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
   function clearAnnotations({ cancelDrawing = true } = {}) {
     annotations = [];
     if (cancelDrawing) arrowDrag = null;
+    renderAnnotations();
   }
 
-  return { render: renderBoard, rotate: graphics.rotate, clearSelection, clearAnnotations };
+  function setArrowMode(enabled) {
+    arrowMode = !!enabled;
+    if (arrowMode) {
+      clearSelection();
+      renderBoard();
+    }
+  }
+
+  function setArrowColor(color) {
+    arrowColor = color;
+  }
+
+  function setHelpers({ rosette, attackers } = {}) {
+    if (typeof rosette === 'boolean') showRosette = rosette;
+    if (typeof attackers === 'boolean') {
+      showAttackers = attackers;
+      if (!showAttackers) inspectedSq = null;
+    }
+    renderBoard();
+    if (showAttackers) onInspectSquare?.(inspectedSq);
+  }
+
+  return {
+    render: renderBoard,
+    rotate: graphics.rotate,
+    clearSelection,
+    clearAnnotations,
+    setArrowMode,
+    isArrowMode: () => arrowMode,
+    setArrowColor,
+    setHelpers,
+    getHelpers: () => ({ rosette: showRosette, attackers: showAttackers, inspectedSq }),
+  };
 }

@@ -1,0 +1,24 @@
+export function bindReplayShortcuts({ isBlocked, onStep, onStart, onEnd }) {
+  function onKeyDown(event) {
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
+    if (isBlocked()) return;
+
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      onStep(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      onStep(1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      onStart();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      onEnd();
+    }
+  }
+
+  document.addEventListener('keydown', onKeyDown);
+  return () => document.removeEventListener('keydown', onKeyDown);
+}

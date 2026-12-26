@@ -6,6 +6,10 @@ export function localSeats(nick) {
   return [humanSeat('local', nick), botSeat(), botSeat()];
 }
 
+export function rotateSeats(seats) {
+  return [{ ...seats[2] }, { ...seats[0] }, { ...seats[1] }];
+}
+
 export function releaseSeats(seats, peerId) {
   for (let i = 0; i < seats.length; i++) {
     if (seats[i].kind === 'human' && seats[i].peerId === peerId) seats[i] = openSeat();

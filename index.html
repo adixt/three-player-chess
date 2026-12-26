@@ -21,6 +21,15 @@
       </div>
 
       <div class="controls">
+        <label class="select-wrap" title="Wariant zasad (wybór przed startem partii)">
+          <span>Wariant:</span>
+          <select id="variantSelect" class="select-input">
+            <option value="classic" selected>Klasyczny</option>
+            <option value="dead-obstacles">Martwe przeszkody</option>
+            <option value="sudden-death">Nagła śmierć</option>
+          </select>
+        </label>
+
         <label class="select-wrap" title="Tempo gry (zegar 3-osobowy)">
           <span>Zegar:</span>
           <select id="timeControlSelect" class="select-input">
@@ -52,19 +61,36 @@
 
     <main class="workspace">
       <section class="board-stage">
+        <div id="spectatorBar" class="spectator-bar hidden">
+          <span>Tryb obserwatora / powtórki — użyj <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code></span>
+          <button type="button" id="exitSpectatorBtn" class="btn btn-xs btn-primary">Nowa partia</button>
+        </div>
         <div id="statusBanner" class="status-banner">Tura: Białe</div>
         <div class="board-wrapper">
           <svg id="boardSvg" viewBox="-315 -315 630 630" aria-label="Plansza do szachów 3-osobowych"></svg>
         </div>
+        <div class="board-toolbar" aria-label="Narzędzia planszy">
+          <button type="button" id="rosetteBtn" class="btn btn-xs" aria-pressed="false">Linie rozetki</button>
+          <button type="button" id="attackersBtn" class="btn btn-xs" aria-pressed="false">Kto atakuje</button>
+          <button type="button" id="arrowModeBtn" class="btn btn-xs" aria-pressed="false">Tryb strzałek</button>
+          <div id="arrowPalette" class="arrow-palette hidden" aria-label="Kolor strzałek">
+            <button type="button" class="color-dot green active" data-arrow-color="green" title="Zielony"></button>
+            <button type="button" class="color-dot red" data-arrow-color="red" title="Czerwony"></button>
+            <button type="button" class="color-dot blue" data-arrow-color="blue" title="Niebieski"></button>
+            <button type="button" class="color-dot amber" data-arrow-color="amber" title="Bursztynowy"></button>
+            <button type="button" id="clearArrowsBtn" class="btn btn-xs">Wyczyść</button>
+          </div>
+        </div>
+        <div id="boardHelperInfo" class="board-helper-info hidden">Najedź lub stuknij pole, aby sprawdzić atakujących.</div>
         <div class="board-footer">
           <span>Przeciągnij figurę (Drag &amp; Drop) lub kliknij pola</span>
           <span>PPM: strzałki (Shift=czerw., Alt=nieb., Ctrl=burszt.)</span>
         </div>
       </section>
 
-      <aside class="sidebar">
+      <aside class="sidebar" id="sidebar" data-active-tab="players">
         <!-- Panel Multiplayer P2P (Trystero) -->
-        <div class="panel p2p-panel">
+        <div class="panel p2p-panel" data-tab-panel="p2p">
           <div class="panel-header">
             <h2>Multiplayer P2P (Online)</h2>
             <span id="roomRoleTag" class="muted">Lokalnie</span>
@@ -75,6 +101,14 @@
           </div>
 
           <div id="p2pDisconnected">
+            <div class="p2p-row">
+              <label class="muted small-label" for="relaySelect">Przekaźnik sygnalizacji:</label>
+              <select id="relaySelect" class="select-input full-width">
+                <option value="auto" selected>Auto (Nostr → MQTT)</option>
+                <option value="nostr">Nostr</option>
+                <option value="mqtt">MQTT</option>
+              </select>
+            </div>
             <div class="p2p-row">
               <button type="button" id="createRoomBtn" class="btn btn-primary full-width">Utwórz pokój</button>
             </div>
@@ -92,6 +126,10 @@
               </div>
               <span id="peerCountLabel" class="muted">1 osoba</span>
             </div>
+            <div class="room-diag">
+              <span>Przekaźnik: <strong id="relayBadge">—</strong></span>
+              <span id="pingBadge" class="ping-badge">—</span>
+            </div>
             <div class="p2p-row btn-pair">
               <button type="button" id="copyLinkBtn" class="btn btn-primary">Kopiuj link</button>
               <button type="button" id="leaveRoomBtn" class="btn btn-danger">Opuść</button>
@@ -101,16 +139,30 @@
         </div>
 
         <!-- Panel Graczy, Zegarów i Zbitych Figur -->
-        <div class="panel">
+        <div class="panel" data-tab-panel="players">
           <div class="panel-header">
             <h2>Gracze i zegary</h2>
             <span class="muted">Zegarowo</span>
           </div>
           <div id="playersList" class="players-list"></div>
 
+          <div id="drawOfferBar" class="draw-offer-bar hidden"></div>
+          <div class="game-actions">
+            <button type="button" id="drawBtn" class="btn">Zaproponuj remis</button>
+            <button type="button" id="resignBtn" class="btn btn-danger">Poddaj się</button>
+          </div>
+          <button type="button" id="rematchBtn" class="btn btn-primary full-width rematch-btn hidden">Rewanż (rotacja kolorów)</button>
+        </div>
+
+        <!-- Panel Bota AI -->
+        <div class="panel ai-panel" data-tab-panel="ai">
+          <div class="panel-header">
+            <h2>Bot AI</h2>
+            <span class="muted">Fairy-style</span>
+          </div>
           <div class="ai-box">
             <div class="ai-header">
-              <span>Poziom Bota AI (Fairy-style)</span>
+              <span>Poziom Bota AI</span>
               <strong id="aiLevelLabel">Poziom 4 • Klubowy</strong>
             </div>
             <input type="range" id="aiLevelSlider" min="1" max="8" value="4" />
@@ -123,7 +175,7 @@
         </div>
 
         <!-- Panel Czatu i Dyplomacji -->
-        <div class="panel chat-panel">
+        <div class="panel chat-panel" data-tab-panel="chat">
           <div class="panel-header">
             <h2>Czat i dyplomacja</h2>
             <span id="chatHint" class="muted">P2P / Lokalny</span>
@@ -142,26 +194,49 @@
         </div>
 
         <!-- Historia ruchów -->
-        <div class="panel history-panel">
+        <div class="panel history-panel" data-tab-panel="history">
           <div class="panel-header">
             <h2>Historia ruchów</h2>
             <span id="moveCount" class="muted">0 ruchów</span>
           </div>
+          <div class="replay-controls" aria-label="Nawigacja historii ruchów">
+            <button type="button" id="replayStartBtn" class="btn btn-xs" title="Początek (Home)">|&lt;</button>
+            <button type="button" id="replayPrevBtn" class="btn btn-xs" title="Poprzedni ruch (←)">&lt;</button>
+            <button type="button" id="replayNextBtn" class="btn btn-xs" title="Następny ruch (→)">&gt;</button>
+            <button type="button" id="replayEndBtn" class="btn btn-xs" title="Na żywo (End)">&gt;|</button>
+          </div>
           <ol id="moveHistory" class="move-history"></ol>
+          <div class="notation-actions">
+            <button type="button" id="copyFenBtn" class="btn btn-xs">Kopiuj FEN3</button>
+            <button type="button" id="copyPgnBtn" class="btn btn-xs">Kopiuj PGN3</button>
+            <button type="button" id="importBtn" class="btn btn-xs">Importuj</button>
+            <button type="button" id="shareReplayBtn" class="btn btn-xs">Link powtórki</button>
+          </div>
         </div>
 
         <!-- Zasady i skróty -->
-        <div class="panel rules-note">
+        <div class="panel rules-note" data-tab-panel="ai">
           <h2>Zasady i skróty</h2>
           <ul>
             <li><strong>Rozetka środkowa:</strong> przekątne przechodzące przez środek planszy rozgałęziają się na obie przeciwległe gałęzie tego samego koloru.</li>
-            <li><strong>Eliminacja:</strong> po szach-macie lub przekroczeniu czasu pokonany gracz i wszystkie jego figury całkowicie znikają z planszy.</li>
+            <li><strong>Eliminacja i szach z odsłony:</strong> po szach-macie, przekroczeniu czasu lub poddaniu figury pokonanego znikają z planszy, a silnik przelicza odkryte szachy i maty dla pozostałych graczy.</li>
+            <li><strong>Remisy:</strong> pat w końcówce 1 na 1, niewystarczający materiał, trzykrotne powtórzenie pozycji, zasada 50 ruchów oraz głosowanie za remisem.</li>
             <li><strong>Promocja:</strong> pionek promuje na 1. linii któregokolwiek przeciwnika — okno wyboru zawsze czeka na świadome kliknięcie.</li>
             <li><strong>Strzałki taktyczne:</strong> przytrzymaj prawy przycisk myszy i przeciągnij między polami (LPM czyści).</li>
+            <li><strong>Replay i zapis partii:</strong> kliknij ruch lub użyj strzałek <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code>. Możesz też kopiować/wklejać <code>FEN3</code> / <code>PGN3</code> i udostępniać link powtórki.</li>
+            <li><strong>Warianty zasad:</strong> <em>Klasyczny</em> (figury znikają), <em>Martwe przeszkody</em> (szare pionki zostają do bicia) oraz <em>Nagła śmierć</em> (pierwszy mat kończy partię).</li>
           </ul>
         </div>
       </aside>
     </main>
+
+    <nav id="mobileTabs" class="mobile-tabs" aria-label="Zakładki mobilne">
+      <button type="button" class="tab-btn active" data-tab="players" aria-selected="true">Gracze</button>
+      <button type="button" class="tab-btn" data-tab="p2p" aria-selected="false">P2P</button>
+      <button type="button" class="tab-btn" data-tab="chat" aria-selected="false">Czat</button>
+      <button type="button" class="tab-btn" data-tab="history" aria-selected="false">Historia</button>
+      <button type="button" class="tab-btn" data-tab="ai" aria-selected="false">AI</button>
+    </nav>
   </div>
 
   <!-- Modal promocji pionka -->
@@ -170,6 +245,36 @@
       <h3 id="promoTitle">Wybierz figurę promocji</h3>
       <div id="promoChoices" class="promo-choices"></div>
       <button type="button" id="promoCancelBtn" class="btn promo-cancel">Anuluj (Esc)</button>
+    </div>
+  </div>
+
+  <!-- Modal Importu / Eksportu FEN3 / PGN3 -->
+  <div id="importModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="modal-card modal-wide">
+      <h3 id="importTitle">Import / Eksport (FEN3 / PGN3)</h3>
+      <div class="modal-subbar">
+        <button type="button" id="showFenBtn" class="btn btn-xs">Pokaż FEN3</button>
+        <button type="button" id="showPgnBtn" class="btn btn-xs">Pokaż PGN3</button>
+      </div>
+      <textarea id="notationInput" class="text-input mono notation-textarea" rows="6" placeholder="Wklej zapis FEN3 lub PGN3..."></textarea>
+      <div id="importNotice" class="modal-notice"></div>
+      <div class="modal-actions">
+        <button type="button" id="importApplyBtn" class="btn btn-primary">Wczytaj</button>
+        <button type="button" id="importCopyBtn" class="btn">Kopiuj</button>
+        <button type="button" id="importCloseBtn" class="btn">Zamknij (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal wznowienia zapisanej partii -->
+  <div id="resumeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resumeTitle">
+    <div class="modal-card">
+      <h3 id="resumeTitle">Wznów ostatnią grę</h3>
+      <p id="resumeSummary" class="resume-summary"></p>
+      <div class="modal-actions">
+        <button type="button" id="resumeGameBtn" class="btn btn-primary">Wznów partię</button>
+        <button type="button" id="discardSaveBtn" class="btn">Nowa gra</button>
+      </div>
     </div>
   </div>
 

@@ -15,6 +15,8 @@ export function createRoomSession({ connect, getNick, events }) {
   let code = '';
   let selfId = '';
   let hostId = '';
+  let relay = 'auto';
+  let activeRelay = '';
   let actions = {};
   let connectionId = 0;
   const peers = new Map();
@@ -24,7 +26,10 @@ export function createRoomSession({ connect, getNick, events }) {
   }
 
   function status() {
-    return { online: !!room, connecting, code, selfId, hostId, peerCount: peers.size + 1 };
+    return {
+      online: !!room, connecting, code, selfId, hostId,
+      peerCount: peers.size + 1, relay: activeRelay || relay,
+    };
   }
 
   function recomputeHost() {
@@ -53,13 +58,14 @@ export function createRoomSession({ connect, getNick, events }) {
     code = '';
     selfId = '';
     hostId = '';
+    activeRelay = '';
     peers.clear();
     actions = {};
     close(previousRoom);
     events.onLeave(notify);
   }
 
-  async function join(rawCode) {
+  async function join(rawCode, selectedRelay = 'auto') {
     const normalized = normalizeRoomCode(rawCode);
     if (!normalized) {
       events.onInvalidCode();
@@ -69,11 +75,13 @@ export function createRoomSession({ connect, getNick, events }) {
     leave(false);
     const attempt = connectionId;
     code = normalized;
+    relay = selectedRelay || 'auto';
+    activeRelay = '';
     connecting = true;
     events.onConnecting();
 
     try {
-      const activeRoom = await connect(code);
+      const activeRoom = await connect(code, relay);
       if (attempt !== connectionId) {
         close(activeRoom);
         return;
@@ -83,6 +91,7 @@ export function createRoomSession({ connect, getNick, events }) {
       connecting = false;
       selfId = activeRoom.selfId;
       hostId = selfId;
+      activeRelay = activeRoom.relay || relay;
 
       const receivers = {
         hello(data, peerId) {
@@ -94,6 +103,11 @@ export function createRoomSession({ connect, getNick, events }) {
         move: events.onMove,
         seat: events.onSeat,
         chat: events.onChat,
+        resign: (data, peerId) => events.onResign?.(data, peerId),
+        draw: (data, peerId) => events.onDraw?.(data, peerId),
+        ping: (data, peerId) => events.onPing?.(data, peerId),
+        pong: (data, peerId) => events.onPong?.(data, peerId),
+        clk: (data, peerId) => events.onClock?.(data, peerId),
       };
       for (const [action, receiver] of Object.entries(receivers)) {
         actions[action] = activeRoom.listen(action, (data, peerId) => {
