@@ -117,6 +117,7 @@ const resumeDialog = createResumeDialog({
   onResume: (data) => game.restoreSaved(data),
   onDiscard: () => {
     game.discardSaved();
+    game.changeTimeControl(controls.timeControlSelect.value);
     game.maybeTriggerBot();
   },
 });
@@ -172,15 +173,15 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+const initialSaved = storage.load();
 board.rotate(0);
-game.changeTimeControl(controls.timeControlSelect.value);
 game.render();
 chat.system('Witaj w Szachach 3-osobowych! Możesz grać z Botami AI lub utworzyć pokój P2P.');
 if (!roomPanel.joinFromLink()) {
-  const saved = storage.load();
-  if (saved && !saved.roomCode && (saved.state.history?.length > 0 || saved.state.initialFen)) {
-    resumeDialog.open(saved);
+  if (initialSaved && !initialSaved.roomCode && (initialSaved.state.history?.length > 0 || initialSaved.state.initialFen)) {
+    resumeDialog.open(initialSaved);
   } else {
+    game.changeTimeControl(controls.timeControlSelect.value);
     game.maybeTriggerBot();
   }
 }
