@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Szachy 3-osobowe Online — Plansza 96-polowa (Yalta)</title>
+  <meta name="description" content="Szachy 3-osobowe online bez serwera (WebRTC P2P), z Botem AI (poziomy 1–8), zegarem szachowym, Drag &amp; Drop i planszą 96-polową Yalta." />
+  <meta property="og:title" content="Szachy 3-osobowe Online (Yalta)" />
+  <meta property="og:description" content="Zagraj w klasyczne szachy dla 3 graczy na planszy 96-polowej — ze znajomymi przez link P2P lub z Botem AI." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,3 58,18 58,46 32,61 6,46 6,18' fill='%234e3422' stroke='%23d4a359' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='30' fill='%23f6f3eb'%3E%E2%99%94%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Szachy 3-osobowe</h1>
+        <span class="badge">Plansza 96-polowa (Yalta)</span>
+        <span id="netPill" class="net-pill offline" title="Status połączenia online">Offline</span>
+      </div>
+
+      <div class="controls">
+        <label class="select-wrap" title="Tempo gry (zegar 3-osobowy)">
+          <span>Zegar:</span>
+          <select id="timeControlSelect" class="select-input">
+            <option value="0|0">Bez limitu</option>
+            <option value="180|2">3 + 2</option>
+            <option value="300|3" selected>5 + 3</option>
+            <option value="600|5">10 + 5</option>
+            <option value="900|10">15 + 10</option>
+          </select>
+        </label>
+
+        <label class="toggle" title="Automatycznie obracaj planszę w trybie lokalnym">
+          <input type="checkbox" id="autoRotateToggle" checked />
+          <span>Auto-obrót</span>
+        </label>
+
+        <div class="view-buttons" title="Obrót widoku planszy">
+          <button type="button" data-rotate="0" class="btn btn-sm active">Białe</button>
+          <button type="button" data-rotate="240" class="btn btn-sm">Czarne</button>
+          <button type="button" data-rotate="120" class="btn btn-sm">Czerwone</button>
+        </div>
+
+        <button type="button" id="soundBtn" class="btn" title="Włącz lub wyłącz dźwięki">Dźwięk: Wł</button>
+        <button type="button" id="pauseBtn" class="btn" title="Wstrzymaj zegar i ruchy botów">Pauza</button>
+        <button type="button" id="undoBtn" class="btn" disabled>Cofnij</button>
+        <button type="button" id="resetBtn" class="btn btn-primary">Nowa gra</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="board-stage">
+        <div id="statusBanner" class="status-banner">Tura: Białe</div>
+        <div class="board-wrapper">
+          <svg id="boardSvg" viewBox="-315 -315 630 630" aria-label="Plansza do szachów 3-osobowych"></svg>
+        </div>
+        <div class="board-footer">
+          <span>Przeciągnij figurę (Drag &amp; Drop) lub kliknij pola</span>
+          <span>PPM: strzałki (Shift=czerw., Alt=nieb., Ctrl=burszt.)</span>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <!-- Panel Multiplayer P2P (Trystero) -->
+        <div class="panel p2p-panel">
+          <div class="panel-header">
+            <h2>Multiplayer P2P (Online)</h2>
+            <span id="roomRoleTag" class="muted">Lokalnie</span>
+          </div>
+
+          <div class="p2p-row">
+            <input type="text" id="nickInput" class="text-input" maxlength="18" placeholder="Twój nick..." />
+          </div>
+
+          <div id="p2pDisconnected">
+            <div class="p2p-row">
+              <button type="button" id="createRoomBtn" class="btn btn-primary full-width">Utwórz pokój</button>
+            </div>
+            <div class="p2p-row join-row">
+              <input type="text" id="roomCodeInput" class="text-input mono" maxlength="16" placeholder="Kod np. SZACHY-4K9A" />
+              <button type="button" id="joinRoomBtn" class="btn">Dołącz</button>
+            </div>
+          </div>
+
+          <div id="p2pConnected" class="hidden">
+            <div class="room-box">
+              <div>
+                <span class="muted small-label">Pokój:</span>
+                <strong id="activeRoomCode" class="mono">---</strong>
+              </div>
+              <span id="peerCountLabel" class="muted">1 osoba</span>
+            </div>
+            <div class="p2p-row btn-pair">
+              <button type="button" id="copyLinkBtn" class="btn btn-primary">Kopiuj link</button>
+              <button type="button" id="leaveRoomBtn" class="btn btn-danger">Opuść</button>
+            </div>
+          </div>
+          <div id="p2pNotice" class="p2p-notice"></div>
+        </div>
+
+        <!-- Panel Graczy, Zegarów i Zbitych Figur -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Gracze i zegary</h2>
+            <span class="muted">Zegarowo</span>
+          </div>
+          <div id="playersList" class="players-list"></div>
+
+          <div class="ai-box">
+            <div class="ai-header">
+              <span>Poziom Bota AI (Fairy-style)</span>
+              <strong id="aiLevelLabel">Poziom 4 • Klubowy</strong>
+            </div>
+            <input type="range" id="aiLevelSlider" min="1" max="8" value="4" />
+            <div class="ai-scale">
+              <span>1 (Nowicjusz)</span>
+              <span>4 (Klubowy)</span>
+              <span>8 (Mistrz)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Czatu i Dyplomacji -->
+        <div class="panel chat-panel">
+          <div class="panel-header">
+            <h2>Czat i dyplomacja</h2>
+            <span id="chatHint" class="muted">P2P / Lokalny</span>
+          </div>
+          <div id="chatMessages" class="chat-messages"></div>
+          <div class="quick-chat">
+            <button type="button" class="chip" data-quick="Sojusz?">Sojusz?</button>
+            <button type="button" class="chip" data-quick="Uwaga na lidera!">Uwaga na lidera!</button>
+            <button type="button" class="chip" data-quick="Dobry ruch!">Dobry ruch!</button>
+            <button type="button" class="chip" data-quick="GG!">GG!</button>
+          </div>
+          <form id="chatForm" class="chat-form">
+            <input type="text" id="chatInput" class="text-input" maxlength="160" placeholder="Napisz wiadomość..." autocomplete="off" />
+            <button type="submit" class="btn">Wyślij</button>
+          </form>
+        </div>
+
+        <!-- Historia ruchów -->
+        <div class="panel history-panel">
+          <div class="panel-header">
+            <h2>Historia ruchów</h2>
+            <span id="moveCount" class="muted">0 ruchów</span>
+          </div>
+          <ol id="moveHistory" class="move-history"></ol>
+        </div>
+
+        <!-- Zasady i skróty -->
+        <div class="panel rules-note">
+          <h2>Zasady i skróty</h2>
+          <ul>
+            <li><strong>Rozetka środkowa:</strong> przekątne przechodzące przez środek planszy rozgałęziają się na obie przeciwległe gałęzie tego samego koloru.</li>
+            <li><strong>Eliminacja:</strong> po szach-macie lub przekroczeniu czasu pokonany gracz i wszystkie jego figury całkowicie znikają z planszy.</li>
+            <li><strong>Promocja:</strong> pionek promuje na 1. linii któregokolwiek przeciwnika — okno wyboru zawsze czeka na świadome kliknięcie.</li>
+            <li><strong>Strzałki taktyczne:</strong> przytrzymaj prawy przycisk myszy i przeciągnij między polami (LPM czyści).</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal promocji pionka -->
+  <div id="promoModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promoTitle">
+    <div class="modal-card">
+      <h3 id="promoTitle">Wybierz figurę promocji</h3>
+      <div id="promoChoices" class="promo-choices"></div>
+      <button type="button" id="promoCancelBtn" class="btn promo-cancel">Anuluj (Esc)</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
