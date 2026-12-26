@@ -10,7 +10,7 @@ const trustedOrigins = new Set([
 
 self.onmessage = (event) => {
   const { origin, data: { jobId, state, owner, cfg } = {} } = event;
-  if (origin && !trustedOrigins.has(origin)) {
+  if (!origin || !trustedOrigins.has(origin)) {
     return;
   }
 
