@@ -457,20 +457,21 @@ test('rule variants turn eliminated pieces into dead obstacles and lock mid-game
 });
 
 test('shared replay link opens read-only spectator mode and exits cleanly', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await useHumanSeats(page);
   await clickSquare(page, 12);
   await clickSquare(page, 28);
   await clickSquare(page, 44);
   await clickSquare(page, 52);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
 
   await page.locator('#shareReplayBtn').click();
   const importDialog = page.getByRole('dialog', { name: 'Import / Eksport (FEN3 / PGN3)' });
-  let shareUrl = '';
-  if (await importDialog.isVisible()) {
-    shareUrl = await page.locator('#notationInput').inputValue();
-  } else {
-    shareUrl = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-  }
+  const copiedMsg = page.locator('#chatMessages').getByText('Skopiowano link do powtórki do schowka.');
+  await expect(copiedMsg.or(importDialog)).toBeVisible();
+  const shareUrl = (await importDialog.isVisible())
+    ? await page.locator('#notationInput').inputValue()
+    : await page.evaluate(() => navigator.clipboard.readText());
   expect(shareUrl).toContain('replay=');
 
   const viewer = await context.newPage();
@@ -489,6 +490,6 @@ test('shared replay link opens read-only spectator mode and exits cleanly', asyn
 
   await viewer.locator('#exitSpectatorBtn').click();
   await expect(viewer.locator('#spectatorBar')).toBeHidden();
-  expect(new URL(viewer.url()).searchParams.has('replay')).toBe(false);
+  await expect(viewer).not.toHaveURL(/replay=/);
   await expect(viewer.locator('#moveCount')).toHaveText('0 ruchów');
 });
