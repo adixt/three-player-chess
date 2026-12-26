@@ -77,6 +77,13 @@ test('engineFromReplayFrame, evaluatePosition3, analyzePosition and analyzeGameT
   const finishedEngine = engineFromReplayFrame(finishedFrame, graph);
   assert.equal(finishedEngine.eliminated[1], true);
 
+  const sanitized = engineFromReplayFrame({ ...frame0, turn: '__proto__', winner: 99 }, graph);
+  assert.equal(sanitized.turn, 0);
+  assert.equal(sanitized.winner, null);
+  const sanitizedOutOfRange = engineFromReplayFrame({ ...frame0, turn: 99, winner: '__proto__' }, graph);
+  assert.equal(sanitizedOutOfRange.turn, 0);
+  assert.equal(sanitizedOutOfRange.winner, null);
+
   const game = analyzeGameTimeline(engine.timeline, graph, engine.history);
   assert.equal(game.points.length, engine.timeline.length);
   assert.equal(game.summary.totalPlies, engine.history.length);

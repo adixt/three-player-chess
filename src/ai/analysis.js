@@ -7,13 +7,17 @@ function cloneCaptured(captured) {
   return (captured || [[], [], []]).map((list) => list.map((item) => ({ ...item })));
 }
 
+function normalizePlayerIndex(value) {
+  return value === 0 || value === 1 || value === 2 ? value : 0;
+}
+
 export function engineFromReplayFrame(frame, graph) {
   const variant = isValidVariant(frame?.variant) ? frame.variant : 'classic';
   const engine = new Chess3Engine(graph, { variant });
   engine.board = decodeBoard(frame.b);
-  engine.turn = frame.turn ?? 0;
-  engine.eliminated = Array.isArray(frame.eliminated) ? [...frame.eliminated] : [false, false, false];
-  engine.winner = frame.winner ?? null;
+  engine.turn = normalizePlayerIndex(frame?.turn);
+  engine.eliminated = [0, 1, 2].map((i) => !!frame?.eliminated?.[i]);
+  engine.winner = frame?.winner === 0 || frame?.winner === 1 || frame?.winner === 2 ? frame.winner : null;
   engine.drawReason = frame.drawReason ?? null;
   engine.castling = Array.isArray(frame.castling) && frame.castling.length === 3
     ? frame.castling.map((c) => ({ K: !!c?.K, Q: !!c?.Q }))
@@ -125,15 +129,16 @@ export function formatBestMoveNotation(engine, move, promo = 'Q') {
 
 export function analyzePosition(engine, { depth = 2, timeMs = 240, qDepth = 2 } = {}) {
   const eval3 = evaluatePosition3(engine);
-  if (engine.isGameOver || engine.eliminated[engine.turn]) {
+  const turn = normalizePlayerIndex(engine.turn);
+  if (engine.isGameOver || engine.eliminated[turn]) {
     return {
       ...eval3,
       bestMove: null,
-      searchScore: eval3.scores[engine.turn] ?? 0,
+      searchScore: eval3.scores[turn] ?? 0,
     };
   }
 
-  const result = searchBestMove(engine, engine.turn, {
+  const result = searchBestMove(engine, turn, {
     depth,
     timeMs,
     qDepth,
@@ -143,12 +148,17 @@ export function analyzePosition(engine, { depth = 2, timeMs = 240, qDepth = 2 } 
     quiesce: true,
   });
 
-  const scores = [...eval3.scores];
-  let shares = eval3.shares;
-  if (result && Math.abs(result.score) >= 40000) {
-    scores[engine.turn] = result.score;
-    shares = computeEvalShares(scores, engine.eliminated, engine.winner, engine.drawReason);
-  }
+  const hasForcedMate = !!(result && Math.abs(result.score) >= 40000);
+  const scores = hasForcedMate
+    ? [
+        turn === 0 ? result.score : eval3.scores[0],
+        turn === 1 ? result.score : eval3.scores[1],
+        turn === 2 ? result.score : eval3.scores[2],
+      ]
+    : [...eval3.scores];
+  const shares = hasForcedMate
+    ? computeEvalShares(scores, engine.eliminated, engine.winner, engine.drawReason)
+    : eval3.shares;
 
   const promo = result?.promo || 'Q';
   const bestMove = result?.move
@@ -165,7 +175,7 @@ export function analyzePosition(engine, { depth = 2, timeMs = 240, qDepth = 2 } 
     scores,
     shares,
     bestMove,
-    searchScore: result?.score ?? eval3.scores[engine.turn] ?? 0,
+    searchScore: result?.score ?? eval3.scores[turn] ?? 0,
   };
 }
 
