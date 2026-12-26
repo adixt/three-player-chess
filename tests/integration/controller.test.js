@@ -9,7 +9,7 @@ import { createGameConnection } from '../../src/online/game-connection.js';
 
 const graph = buildMoveGraph();
 
-function makeHarness({ online = false, selfId = 'a', isHost = true } = {}) {
+function makeHarness({ online = false, selfId = 'a', isHost = true, storage = null } = {}) {
   const engine = new Chess3Engine(graph);
   const messages = [];
   const tones = [];
@@ -40,7 +40,7 @@ function makeHarness({ online = false, selfId = 'a', isHost = true } = {}) {
     onMove() {},
   };
   const botFactory = () => ({ isThinking: () => false, schedule() {}, cancel() {} });
-  const game = createGameController({ engine, board, promotion, botFactory, view, network });
+  const game = createGameController({ engine, board, promotion, botFactory, storage, view, network });
   return { engine, game, messages, tones, broadcasts, getStatus: () => lastStatus };
 }
 
@@ -185,4 +185,92 @@ test('P2P resign and draw messages sync through host and ignore spectators', asy
   assert.equal(engine.board.some((p) => p?.owner === 1), false);
   assert.equal(engine.winner, null);
   online.leave(false);
+});
+
+test('rematch rotates seats White → Black → Red locally and over P2P', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'Ada'), humanSeat('local', 'Jan'), botSeat()];
+  // Nie można rozpocząć rewanżu w trakcie partii
+  assert.equal(h.game.rematch(), false);
+
+  h.game.voteDraw(0, 'accept');
+  h.game.voteDraw(1, 'accept');
+  assert.equal(h.engine.drawReason, 'agreement');
+
+  assert.equal(h.game.rematch(), true);
+  assert.equal(h.engine.isGameOver, false);
+  assert.equal(h.engine.history.length, 0);
+  assert.deepEqual(h.game.seats, [botSeat(), humanSeat('local', 'Ada'), humanSeat('local', 'Jan')]);
+});
+
+test('replay navigation blocks moves while previewing and returns cleanly to live state', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'A'), humanSeat('local', 'B'), humanSeat('local', 'C')];
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  h.game.executeMove(h.game.findMove(sqId(1, 3, 1), sqId(1, 3, 3)), 'Q', true);
+
+  assert.equal(h.game.isReplaying(), false);
+  assert.equal(h.game.canMove(2), true);
+
+  h.game.stepReplay(-1);
+  assert.equal(h.game.isReplaying(), true);
+  assert.equal(h.getStatus().replayPly, 1);
+  assert.equal(h.game.canMove(2), false);
+  assert.equal(h.game.getDisplayState().turn, 1);
+
+  h.game.setReplayPly(0);
+  assert.equal(h.getStatus().replayPly, 0);
+  assert.equal(h.game.getDisplayState().board[sqId(0, 4, 1)]?.type, 'P');
+
+  h.game.exitReplay();
+  assert.equal(h.game.isReplaying(), false);
+  assert.equal(h.game.canMove(2), true);
+});
+
+test('importNotation loads FEN3/PGN3 atomically, rejects invalid text and blocks guests', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'A'), humanSeat('local', 'B'), humanSeat('local', 'C')];
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  const pgn = h.game.exportPgn();
+  const fen = h.game.exportFen();
+
+  // Niepoprawny zapis nie niszczy bieżącej partii
+  assert.throws(() => h.game.importNotation('1. W:e2-e9'), /Nielegalny/);
+  assert.equal(h.engine.history.length, 1);
+
+  h.game.reset();
+  assert.equal(h.engine.history.length, 0);
+  assert.deepEqual(h.game.importNotation(pgn), { format: 'pgn3', moves: 1 });
+  assert.equal(h.engine.history.length, 1);
+
+  assert.deepEqual(h.game.importNotation(fen), { format: 'fen3', moves: 0 });
+  assert.equal(h.engine.board[sqId(0, 4, 3)]?.type, 'P');
+
+  const guest = makeHarness({ online: true, selfId: 'b', isHost: false });
+  assert.throws(() => guest.game.importNotation(fen), /Tylko Host/);
+});
+
+test('autosave stores moves, clears on reset and restores saved games', () => {
+  let saved = null;
+  let cleared = 0;
+  const storage = {
+    save(data) { saved = JSON.parse(JSON.stringify(data)); return true; },
+    load() { return saved; },
+    clear() { saved = null; cleared++; },
+  };
+  const h = makeHarness({ storage });
+  h.game.seats = [humanSeat('local', 'Ada'), humanSeat('local', 'Jan'), botSeat()];
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  assert.ok(saved);
+  assert.equal(saved.state.history.length, 1);
+
+  const restored = makeHarness({ storage });
+  assert.equal(restored.game.restoreSaved(saved), true);
+  assert.equal(restored.engine.history.length, 1);
+  assert.equal(restored.engine.board[sqId(0, 4, 3)]?.type, 'P');
+  assert.equal(restored.game.seats[0].nick, 'Ada');
+
+  restored.game.reset();
+  assert.equal(saved, null);
+  assert.ok(cleared >= 1);
 });

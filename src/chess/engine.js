@@ -1,5 +1,5 @@
 import { generatePseudoMoves } from './piece-moves.js';
-import { fromId, sqId, yaltaLabel } from './squares.js';
+import { decodeBoard, encodeBoard, fromId, sqId, yaltaLabel } from './squares.js';
 
 export class Chess3Engine {
   constructor(graph) {
@@ -30,9 +30,50 @@ export class Chess3Engine {
     this.lastMove = null;
     this.halfmoveClock = 0;
     this.positionCounts = {};
+    this.initialFen = null;
     this.history = [];
     this.snapshots = [];
     this.recordPosition();
+    this.timeline = [this.captureFrame()];
+  }
+
+  captureFrame() {
+    return {
+      b: encodeBoard(this.board),
+      turn: this.turn,
+      eliminated: [...this.eliminated],
+      winner: this.winner,
+      drawReason: this.drawReason,
+      checks: [this.isInCheck(0), this.isInCheck(1), this.isInCheck(2)],
+      lastMove: this.lastMove ? { ...this.lastMove } : null,
+      captured: this.captured.map((list) => list.map((x) => ({ ...x }))),
+    };
+  }
+
+  getReplayState(ply) {
+    const idx = Math.max(0, Math.min(ply, this.timeline.length - 1));
+    const frame = this.timeline[idx];
+    const board = decodeBoard(frame.b);
+    return {
+      board,
+      turn: frame.turn,
+      eliminated: [...frame.eliminated],
+      winner: frame.winner,
+      drawReason: frame.drawReason,
+      lastMove: frame.lastMove ? { ...frame.lastMove } : null,
+      captured: frame.captured.map((list) => list.map((x) => ({ ...x }))),
+      get isGameOver() {
+        return this.winner !== null || this.drawReason !== null;
+      },
+      isInCheck: (p) => !!frame.checks[p],
+      findKing: (owner) => board.findIndex((c) => c && c.owner === owner && c.type === 'K'),
+    };
+  }
+
+  syncTimelineStart() {
+    if (this.history.length === 0 && this.timeline.length === 1 && this.timeline[0].b !== encodeBoard(this.board)) {
+      this.timeline = [this.captureFrame()];
+    }
   }
 
   get isGameOver() {
@@ -138,6 +179,9 @@ export class Chess3Engine {
     this.positionCounts = snap.positionCounts ? { ...snap.positionCounts } : {};
     if (typeof snap.historyLen === 'number') {
       this.history.length = snap.historyLen;
+      if (this.timeline.length > snap.historyLen + 1) {
+        this.timeline.length = snap.historyLen + 1;
+      }
     }
   }
 
@@ -154,7 +198,15 @@ export class Chess3Engine {
       lastMove: this.lastMove ? { ...this.lastMove } : null,
       halfmoveClock: this.halfmoveClock,
       positionCounts: { ...this.positionCounts },
+      initialFen: this.initialFen,
       history: this.history.map((h) => ({ ...h })),
+      timeline: this.timeline.map((f) => ({
+        ...f,
+        eliminated: [...f.eliminated],
+        checks: [...f.checks],
+        lastMove: f.lastMove ? { ...f.lastMove } : null,
+        captured: f.captured.map((list) => list.map((x) => ({ ...x }))),
+      })),
     };
   }
 
@@ -172,7 +224,19 @@ export class Chess3Engine {
     this.positionCounts = data.positionCounts
       ? { ...data.positionCounts }
       : { [this.positionKey()]: 1 };
+    this.initialFen = data.initialFen ?? null;
     this.history = (data.history || []).map((h) => ({ ...h }));
+    if (Array.isArray(data.timeline) && data.timeline.length === this.history.length + 1) {
+      this.timeline = data.timeline.map((f) => ({
+        ...f,
+        eliminated: [...f.eliminated],
+        checks: [...f.checks],
+        lastMove: f.lastMove ? { ...f.lastMove } : null,
+        captured: (f.captured || [[], [], []]).map((list) => list.map((x) => ({ ...x }))),
+      }));
+    } else {
+      this.timeline = [this.captureFrame()];
+    }
     this.snapshots = [];
   }
 
@@ -512,6 +576,7 @@ export class Chess3Engine {
 
   makeMove(mv, promoType = 'Q', extraMeta = null) {
     if (this.isGameOver) return [];
+    this.syncTimelineStart();
     if (this.history.length === 0) {
       const startKey = this.positionKey();
       if (!this.positionCounts[startKey]) {
@@ -545,11 +610,13 @@ export class Chess3Engine {
     else if (!this.isGameOver && this.isInCheck(this.turn)) notation += '+';
 
     this.history.push({ owner, notation, events });
+    this.timeline.push(this.captureFrame());
     return events;
   }
 
   eliminateOnTimeout(playerId, extraMeta = null) {
     if (this.eliminated[playerId] || this.isGameOver) return [];
+    this.syncTimelineStart();
     this.snapshots.push(this.cloneState(extraMeta));
     this.eliminatePlayer(playerId);
     const events = ['timeout'];
@@ -559,11 +626,13 @@ export class Chess3Engine {
     if (events.includes('mate')) notation += ' (#)';
     else if (events.includes('check')) notation += ' (+)';
     this.history.push({ owner: playerId, notation, events });
+    this.timeline.push(this.captureFrame());
     return events;
   }
 
   resign(playerId, extraMeta = null) {
     if (this.eliminated[playerId] || this.isGameOver) return [];
+    this.syncTimelineStart();
     this.snapshots.push(this.cloneState(extraMeta));
     this.eliminatePlayer(playerId);
     const events = ['resign'];
@@ -573,15 +642,18 @@ export class Chess3Engine {
     if (events.includes('mate')) notation += ' (#)';
     else if (events.includes('check')) notation += ' (+)';
     this.history.push({ owner: playerId, notation, events });
+    this.timeline.push(this.captureFrame());
     return events;
   }
 
   declareDraw(reason = 'agreement', extraMeta = null) {
     if (this.isGameOver) return [];
+    this.syncTimelineStart();
     this.snapshots.push(this.cloneState(extraMeta));
     this.drawReason = reason;
     const events = ['draw'];
     this.history.push({ owner: this.turn, notation: 'remis (porozumienie)', events });
+    this.timeline.push(this.captureFrame());
     return events;
   }
 

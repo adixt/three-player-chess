@@ -255,3 +255,112 @@ test('two browsers negotiate a draw and resign over P2P', async ({ page, context
   await expect(host.locator('#moveHistory li').last()).toContainText('poddanie');
   await expect(guest.locator('#moveHistory li').last()).toContainText('poddanie');
 });
+
+test('autosave prompts to resume after reload and clears after reset', async ({ page }) => {
+  await useHumanSeats(page);
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+
+  await page.reload();
+  const resumeDialog = page.getByRole('dialog', { name: 'Wznów ostatnią grę' });
+  await expect(resumeDialog).toBeVisible();
+  await page.locator('#resumeGameBtn').click();
+  await expect(resumeDialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+  await expect(page.locator('#moveHistory li')).toHaveText('1. B e2-e4');
+
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await page.reload();
+  await expect(resumeDialog).toBeHidden();
+});
+
+test('interactive replay navigates history via clicks, buttons and keyboard', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+  await clickSquare(page, 76);
+  await clickSquare(page, 92);
+  await expect(page.locator('#moveCount')).toHaveText('3 ruchów');
+
+  await page.locator('#moveHistory li[data-ply="1"]').click();
+  await expect(page.locator('#statusBanner')).toHaveClass(/replay/);
+  await expect(page.locator('#statusBanner')).toContainText('ruch 1/3');
+  await expect(page.locator('#moveHistory li[data-ply="1"]')).toHaveClass(/active-ply/);
+
+  await page.keyboard.press('Home');
+  await expect(page.locator('#statusBanner')).toContainText('pozycja startowa');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#statusBanner')).toContainText('ruch 1/3');
+  await page.locator('#replayNextBtn').click();
+  await expect(page.locator('#statusBanner')).toContainText('ruch 2/3');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#statusBanner')).toContainText('ruch 1/3');
+  await page.keyboard.press('End');
+  await expect(page.locator('#statusBanner')).not.toHaveClass(/replay/);
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Białe');
+});
+
+test('rematch rotates colors after a finished game', async ({ page }) => {
+  await page.locator('[data-toggle-kind="2"]').click(); // Białe=Człowiek, Czarne=Bot AI, Czerwone=Człowiek
+  await page.locator('#nickInput').fill('Ada');
+  await page.locator('#nickInput').press('Tab');
+
+  await expect(page.locator('.player-card').nth(1)).toContainText('Bot AI');
+  await page.locator('#drawBtn').click();
+  await page.locator('[data-draw-vote="2"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+
+  await expect(page.locator('#rematchBtn')).toBeVisible();
+  await page.locator('#rematchBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('.player-card').nth(2)).toContainText('Bot AI');
+  await expect(page.locator('#rematchBtn')).toBeHidden();
+});
+
+test('export and import dialog restores PGN3, loads FEN3 and reports invalid input', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+
+  await page.locator('#importBtn').click();
+  const dialog = page.getByRole('dialog', { name: 'Import / Eksport (FEN3 / PGN3)' });
+  await expect(dialog).toBeVisible();
+  const pgn = await page.locator('#notationInput').inputValue();
+  expect(pgn).toContain('W:e2-e4');
+  await page.locator('#showFenBtn').click();
+  const fen = await page.locator('#notationInput').inputValue();
+  expect(fen).toContain(';');
+
+  // Błędny zapis pokazuje komunikat i zostawia dialog otwarty
+  await page.locator('#notationInput').fill('1. W:e2-e9');
+  await page.locator('#importApplyBtn').click();
+  await expect(page.locator('#importNotice')).toHaveClass(/error/);
+  await expect(dialog).toBeVisible();
+  await page.locator('#importCloseBtn').click();
+
+  // Reset i import PGN3
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await page.locator('#importBtn').click();
+  await page.locator('#notationInput').fill(pgn);
+  await page.locator('#importApplyBtn').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#moveHistory li').last()).toHaveText('2. Cz d7-d6');
+
+  // Import FEN3
+  await page.locator('#importBtn').click();
+  await page.locator('#notationInput').fill(fen);
+  await page.locator('#importApplyBtn').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+});

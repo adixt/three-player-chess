@@ -47,6 +47,12 @@
   color: #cfe7fc;
 }
 
+.status-banner.replay {
+  border-color: #b77cf2;
+  background: rgba(183, 124, 242, 0.16);
+  color: #e4d1fa;
+}
+
 .status-banner.thinking {
   border-color: var(--accent);
   background: rgba(212, 163, 89, 0.13);

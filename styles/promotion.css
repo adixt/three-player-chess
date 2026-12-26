@@ -57,3 +57,52 @@
 .promo-cancel {
   width: 100%;
 }
+
+.modal-card.modal-wide {
+  width: min(560px, 94vw);
+  text-align: left;
+}
+
+.modal-card.modal-wide h3 {
+  text-align: center;
+}
+
+.modal-subbar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.notation-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 120px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.modal-notice {
+  min-height: 1.2em;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.modal-notice.error {
+  color: #ff9c9a;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.resume-summary {
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.45;
+  margin-bottom: 6px;
+}

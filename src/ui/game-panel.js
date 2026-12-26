@@ -16,18 +16,24 @@ const DRAW_LABELS = {
 
 export function createGamePanel({
   statusBanner, playersList, moveHistoryEl, moveCountEl,
-  drawOfferBar, drawBtn, resignBtn,
+  drawOfferBar, drawBtn, resignBtn, rematchBtn,
+  replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn,
   undoBtn, resetBtn, timeControlSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
-  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw,
+  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw, onSelectPly,
 }) {
   function render({
-    engine, seats, room, isHost, nick, paused, aiThinking, aiLevel,
+    engine, displayState = engine, replayPly = null,
+    seats, room, isHost, nick, paused, aiThinking, aiLevel,
     drawVotes = [false, false, false], actionSeat = -1,
     baseTimeSec, clocksMs, clockActive,
   }) {
     // Status banner
-    statusBanner.classList.remove('check', 'winner', 'draw', 'thinking');
-    if (engine.winner !== null) {
+    statusBanner.classList.remove('check', 'winner', 'draw', 'replay', 'thinking');
+    if (replayPly !== null) {
+      const label = replayPly === 0 ? 'pozycja startowa' : `ruch ${replayPly}/${engine.history.length}`;
+      statusBanner.textContent = `Podgląd historii: ${label} (End = na żywo)`;
+      statusBanner.classList.add('replay');
+    } else if (engine.winner !== null) {
       statusBanner.textContent = `Zwycięstwo: ${PLAYERS[engine.winner].name}!`;
       statusBanner.classList.add('winner');
     } else if (engine.drawReason !== null) {
@@ -48,23 +54,24 @@ export function createGamePanel({
         : `Tura: ${cur.name} (${who})`;
       if (inCheck) statusBanner.classList.add('check');
     }
-    // Karty graczy, zegary, zbite figury
-    const mats = materialTotals(engine.board);
+    // Karty graczy, zegary, zbite figury (wyświetlają stan z trybu Replay, gdy aktywny)
+    const view = displayState;
+    const mats = materialTotals(view.board);
     playersList.innerHTML = '';
     for (const pl of PLAYERS) {
       const id = pl.id;
       const seat = seats[id];
-      const isElim = engine.eliminated[id];
-      const isActive = !engine.isGameOver && engine.turn === id;
-      const inCheck = !isElim && engine.isInCheck(id);
+      const isElim = view.eliminated[id];
+      const isActive = !view.isGameOver && view.turn === id;
+      const inCheck = !isElim && view.isInCheck(id);
       const card = document.createElement('div');
       card.className = `player-card${isActive ? ' active' : ''}${isElim ? ' eliminated' : ''}`;
       let stateText = 'Oczekuje';
-      if (engine.winner === id) stateText = 'Wygrana';
+      if (view.winner === id) stateText = 'Wygrana';
       else if (isElim) stateText = 'Wyeliminowany';
-      else if (engine.drawReason !== null) stateText = 'Remis';
+      else if (view.drawReason !== null) stateText = 'Remis';
       else if (inCheck) stateText = 'SZACH';
-      else if (isActive && aiThinking) stateText = 'Myśli...';
+      else if (isActive && replayPly === null && aiThinking) stateText = 'Myśli...';
       else if (isActive) stateText = 'Ruch';
       const displayNick =
         seat.kind === 'ai'
@@ -74,12 +81,12 @@ export function createGamePanel({
               ? `${nick} (Ty)`
               : seat.nick || 'Człowiek'
             : 'Wolne miejsce';
-      const clockRunning = clockActive && isActive && !paused && !engine.isGameOver && baseTimeSec > 0;
-      const clockLow = baseTimeSec > 0 && !isElim && clocksMs[id] < 30000;
+      const clockRunning = clockActive && replayPly === null && isActive && !paused && !engine.isGameOver && baseTimeSec > 0;
+      const clockLow = baseTimeSec > 0 && !engine.eliminated[id] && clocksMs[id] < 30000;
       // Porównanie materiału z najsilniejszym żywym przeciwnikiem
       let bestOther = 0;
       for (let o = 0; o < 3; o++) {
-        if (o !== id && !engine.eliminated[o] && mats[o] > bestOther) bestOther = mats[o];
+        if (o !== id && !view.eliminated[o] && mats[o] > bestOther) bestOther = mats[o];
       }
       const diff = mats[id] - bestOther;
       const diffHtml =
@@ -90,7 +97,7 @@ export function createGamePanel({
             : diff < 0
               ? ` <span class="minus">(${diff})</span>`
               : '';
-      const caps = [...engine.captured[id]].sort((a, b) => CAPTURE_SORT[a.type] - CAPTURE_SORT[b.type]);
+      const caps = [...view.captured[id]].sort((a, b) => CAPTURE_SORT[a.type] - CAPTURE_SORT[b.type]);
       const capsHtml = caps
         .map(
           (c) =>
@@ -170,6 +177,10 @@ export function createGamePanel({
     if (resignBtn) {
       resignBtn.disabled = !canAct;
     }
+    if (rematchBtn) {
+      rematchBtn.classList.toggle('hidden', !engine.isGameOver);
+      rematchBtn.disabled = !isHost || !engine.isGameOver;
+    }
     if (drawOfferBar) {
       drawOfferBar.classList.toggle('hidden', !showDrawBar);
       if (showDrawBar) {
@@ -200,16 +211,33 @@ export function createGamePanel({
         drawOfferBar.innerHTML = '';
       }
     }
-    // Historia ruchów
+    // Historia ruchów i przyciski Replay
+    const totalMoves = engine.history.length;
+    const curPly = replayPly === null ? totalMoves : replayPly;
     moveHistoryEl.innerHTML = '';
+    let activeLi = null;
     engine.history.forEach((entry, idx) => {
+      const ply = idx + 1;
       const li = document.createElement('li');
       const pl = PLAYERS[entry.owner];
-      li.innerHTML = `<span><span class="tag tag-p${entry.owner}">${idx + 1}. ${pl.short}</span> ${escapeHtml(entry.notation)}</span>`;
+      li.className = `clickable${replayPly !== null && replayPly === ply ? ' active-ply' : ''}`;
+      li.dataset.ply = String(ply);
+      li.innerHTML = `<span><span class="tag tag-p${entry.owner}">${ply}. ${pl.short}</span> ${escapeHtml(entry.notation)}</span>`;
+      li.addEventListener('click', () => onSelectPly?.(ply));
+      if (replayPly === ply) activeLi = li;
       moveHistoryEl.appendChild(li);
     });
-    moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
-    moveCountEl.textContent = `${engine.history.length} ruchów`;
+    if (replayPly === null) {
+      moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
+    } else if (activeLi?.scrollIntoView) {
+      activeLi.scrollIntoView({ block: 'nearest' });
+    }
+    moveCountEl.textContent = `${totalMoves} ruchów`;
+    const hasMoves = totalMoves > 0;
+    if (replayStartBtn) replayStartBtn.disabled = !hasMoves || curPly === 0;
+    if (replayPrevBtn) replayPrevBtn.disabled = !hasMoves || curPly === 0;
+    if (replayNextBtn) replayNextBtn.disabled = !hasMoves || curPly >= totalMoves;
+    if (replayEndBtn) replayEndBtn.disabled = !hasMoves || replayPly === null;
     // Kontrolki Hosta / lokalne
     const allowHostControls = isHost;
     undoBtn.disabled = !allowHostControls || engine.snapshots.length === 0;

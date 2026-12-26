@@ -386,3 +386,28 @@ test('AI search evaluates drawn positions as zero and does not mutate state', ()
   assert.equal(searchBestMove(engine, 0, { depth: 2, timeMs: 100, noise: 0, blunder: 0 }), null);
   assert.deepEqual(engine.serializeFull(), before);
 });
+
+test('timeline records frames for moves, captures, eliminations, undo and serialization', () => {
+  const engine = new Chess3Engine(graph);
+  assert.equal(engine.timeline.length, 1);
+  const startBoard = engine.getReplayState(0).board;
+  assert.equal(startBoard.filter(Boolean).length, 48);
+
+  engine.makeMove(move(engine, sqId(0, 4, 1), sqId(0, 4, 3))); // 1
+  engine.makeMove(move(engine, sqId(1, 3, 1), sqId(1, 3, 3))); // 2
+  engine.resign(2); // 3
+  assert.equal(engine.timeline.length, 4);
+  assert.equal(engine.getReplayState(0).board[sqId(0, 4, 1)]?.type, 'P');
+  assert.equal(engine.getReplayState(1).board[sqId(0, 4, 3)]?.type, 'P');
+  assert.equal(engine.getReplayState(2).eliminated[2], false);
+  assert.equal(engine.getReplayState(3).eliminated[2], true);
+
+  const replica = new Chess3Engine(graph);
+  replica.loadFull(JSON.parse(JSON.stringify(engine.serializeFull())));
+  assert.equal(replica.timeline.length, 4);
+  assert.equal(replica.getReplayState(3).eliminated[2], true);
+
+  engine.undo();
+  assert.equal(engine.timeline.length, 3);
+  assert.equal(engine.getReplayState(2).eliminated[2], false);
+});

@@ -2,19 +2,23 @@ import { Chess3Engine } from './chess/engine.js';
 import { buildMoveGraph } from './chess/move-graph.js';
 import { PLAYERS } from './chess/players.js';
 import { createGameController } from './game/controller.js';
+import { createGameStorage } from './game/storage.js';
 import { createGameConnection } from './online/game-connection.js';
 import { connectTrystero } from './online/trystero.js';
 import { createBoardView } from './ui/board-view.js';
 import { createChatPanel } from './ui/chat-panel.js';
 import { createGamePanel } from './ui/game-panel.js';
 import { createGameSounds } from './ui/game-sounds.js';
+import { createNotationDialog } from './ui/notation-dialog.js';
 import { createPromotionDialog } from './ui/promotion-dialog.js';
+import { createResumeDialog } from './ui/resume-dialog.js';
 import { createRoomPanel } from './ui/room-panel.js';
 
 const byId = (id) => document.getElementById(id);
 const elements = (...ids) => Object.fromEntries(ids.map((id) => [id, byId(id)]));
 const engine = new Chess3Engine(buildMoveGraph());
 const sounds = createGameSounds();
+const storage = createGameStorage();
 const controls = elements('autoRotateToggle', 'timeControlSelect', 'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn');
 
 const promotion = createPromotionDialog({
@@ -27,9 +31,10 @@ const board = createBoardView({
   svg: byId('boardSvg'),
   viewButtons: [...document.querySelectorAll('[data-rotate]')],
   engine,
+  getDisplayState: () => game.getDisplayState(),
   canMove: (owner) => game.canMove(owner),
   onMove: (move) => game.playLocalMove(move),
-  isPromotionOpen: promotion.isOpen,
+  isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen(),
 });
 const roomPanel = createRoomPanel({
   ...elements('nickInput', 'roomCodeInput', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'leaveRoomBtn'),
@@ -47,17 +52,21 @@ const chat = createChatPanel({
 });
 const gamePanel = createGamePanel({
   ...controls,
-  ...elements('statusBanner', 'playersList', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn'),
+  ...elements(
+    'statusBanner', 'playersList', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
+    'replayStartBtn', 'replayPrevBtn', 'replayNextBtn', 'replayEndBtn',
+  ),
   moveHistoryEl: byId('moveHistory'),
   moveCountEl: byId('moveCount'),
   onToggleSeat: (id) => game.toggleSeat(id, roomPanel.getNick()),
   onSeatAction: (id, action) => online.requestSeatChange(id, action),
   onDrawVote: (id) => online.requestDraw('accept', id),
   onDeclineDraw: () => online.requestDraw('decline'),
+  onSelectPly: (ply) => game.setReplayPly(ply),
 });
 
 const game = createGameController({
-  engine, board, promotion,
+  engine, board, promotion, storage,
   view: {
     renderStatus(state) {
       const room = online.status();
@@ -86,6 +95,42 @@ const game = createGameController({
 const online = createGameConnection({
   connect: connectTrystero, game, board, panel: roomPanel, chat, playTone: sounds.play,
 });
+const notationDialog = createNotationDialog({
+  modal: byId('importModal'),
+  textarea: byId('notationInput'),
+  noticeEl: byId('importNotice'),
+  showFenBtn: byId('showFenBtn'),
+  showPgnBtn: byId('showPgnBtn'),
+  applyBtn: byId('importApplyBtn'),
+  copyBtn: byId('importCopyBtn'),
+  closeBtn: byId('importCloseBtn'),
+  getFen: () => game.exportFen(),
+  getPgn: () => game.exportPgn(),
+  onImport: (text) => game.importNotation(text),
+  canImport: () => online.isHost(),
+});
+const resumeDialog = createResumeDialog({
+  modal: byId('resumeModal'),
+  summaryEl: byId('resumeSummary'),
+  resumeBtn: byId('resumeGameBtn'),
+  discardBtn: byId('discardSaveBtn'),
+  onResume: (data) => game.restoreSaved(data),
+  onDiscard: () => {
+    game.discardSaved();
+    game.maybeTriggerBot();
+  },
+});
+
+async function copyNotation(kind) {
+  const text = kind === 'fen3' ? game.exportFen() : game.exportPgn();
+  const label = kind === 'fen3' ? 'FEN3' : 'PGN3';
+  try {
+    await navigator.clipboard.writeText(text);
+    chat.system(`Skopiowano zapis ${label} do schowka.`);
+  } catch {
+    notationDialog.open(text, `Schowek niedostępny — skopiuj zapis ${label} ręcznie.`);
+  }
+}
 
 controls.timeControlSelect.addEventListener('change', () => game.changeTimeControl(controls.timeControlSelect.value));
 controls.aiLevelSlider.addEventListener('input', () => game.changeAILevel(Number(controls.aiLevelSlider.value)));
@@ -97,10 +142,46 @@ controls.undoBtn.addEventListener('click', game.undo);
 controls.resetBtn.addEventListener('click', game.reset);
 byId('drawBtn').addEventListener('click', () => online.requestDraw('toggle'));
 byId('resignBtn').addEventListener('click', () => online.requestResign());
+byId('rematchBtn').addEventListener('click', game.rematch);
+
+byId('replayStartBtn').addEventListener('click', () => game.setReplayPly(0));
+byId('replayPrevBtn').addEventListener('click', () => game.stepReplay(-1));
+byId('replayNextBtn').addEventListener('click', () => game.stepReplay(1));
+byId('replayEndBtn').addEventListener('click', () => game.exitReplay());
+
+byId('copyFenBtn').addEventListener('click', () => copyNotation('fen3'));
+byId('copyPgnBtn').addEventListener('click', () => copyNotation('pgn3'));
+byId('importBtn').addEventListener('click', () => notationDialog.open(game.exportPgn()));
+
+document.addEventListener('keydown', (event) => {
+  const tag = event.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
+  if (promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen()) return;
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    game.stepReplay(-1);
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    game.stepReplay(1);
+  } else if (event.key === 'Home') {
+    event.preventDefault();
+    game.setReplayPly(0);
+  } else if (event.key === 'End') {
+    event.preventDefault();
+    game.exitReplay();
+  }
+});
 
 board.rotate(0);
 game.changeTimeControl(controls.timeControlSelect.value);
 game.render();
 chat.system('Witaj w Szachach 3-osobowych! Możesz grać z Botami AI lub utworzyć pokój P2P.');
-if (!roomPanel.joinFromLink()) game.maybeTriggerBot();
+if (!roomPanel.joinFromLink()) {
+  const saved = storage.load();
+  if (saved && !saved.roomCode && (saved.state.history?.length > 0 || saved.state.initialFen)) {
+    resumeDialog.open(saved);
+  } else {
+    game.maybeTriggerBot();
+  }
+}
 setInterval(game.tick, 100);

@@ -1,4 +1,18 @@
 /* Historia ruchów */
+.replay-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.notation-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-top: 8px;
+}
+
 .move-history {
   list-style: none;
   max-height: 185px;
@@ -16,6 +30,21 @@
   padding: 4px 8px;
   border-radius: 6px;
   background: var(--panel-dark);
+  border: 1px solid transparent;
+}
+
+.move-history li.clickable {
+  cursor: pointer;
+}
+
+.move-history li.clickable:hover {
+  border-color: rgba(212, 163, 89, 0.5);
+  background: #27241f;
+}
+
+.move-history li.active-ply {
+  border-color: #b77cf2;
+  background: rgba(183, 124, 242, 0.16);
 }
 
 .move-history .tag {

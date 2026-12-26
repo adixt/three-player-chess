@@ -1,6 +1,6 @@
 import { createBoardGraphics } from './board-graphics.js';
 
-export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isPromotionOpen }) {
+export function createBoardView({ svg, viewButtons, engine, getDisplayState = () => engine, canMove, onMove, isPromotionOpen }) {
   const graphics = createBoardGraphics(svg, viewButtons);
   let selectedSq = null;
   let legalMovesForSelected = [];
@@ -9,7 +9,7 @@ export function createBoardView({ svg, viewButtons, engine, canMove, onMove, isP
   let arrowDrag = null;
 
   function renderBoard() {
-    graphics.render({ engine, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag });
+    graphics.render({ engine: getDisplayState(), selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag });
   }
 
   function renderAnnotations() {

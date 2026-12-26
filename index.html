@@ -113,6 +113,7 @@
             <button type="button" id="drawBtn" class="btn">Zaproponuj remis</button>
             <button type="button" id="resignBtn" class="btn btn-danger">Poddaj się</button>
           </div>
+          <button type="button" id="rematchBtn" class="btn btn-primary full-width rematch-btn hidden">Rewanż (rotacja kolorów)</button>
 
           <div class="ai-box">
             <div class="ai-header">
@@ -153,7 +154,18 @@
             <h2>Historia ruchów</h2>
             <span id="moveCount" class="muted">0 ruchów</span>
           </div>
+          <div class="replay-controls" aria-label="Nawigacja historii ruchów">
+            <button type="button" id="replayStartBtn" class="btn btn-xs" title="Początek (Home)">|&lt;</button>
+            <button type="button" id="replayPrevBtn" class="btn btn-xs" title="Poprzedni ruch (←)">&lt;</button>
+            <button type="button" id="replayNextBtn" class="btn btn-xs" title="Następny ruch (→)">&gt;</button>
+            <button type="button" id="replayEndBtn" class="btn btn-xs" title="Na żywo (End)">&gt;|</button>
+          </div>
           <ol id="moveHistory" class="move-history"></ol>
+          <div class="notation-actions">
+            <button type="button" id="copyFenBtn" class="btn btn-xs">Kopiuj FEN3</button>
+            <button type="button" id="copyPgnBtn" class="btn btn-xs">Kopiuj PGN3</button>
+            <button type="button" id="importBtn" class="btn btn-xs">Importuj</button>
+          </div>
         </div>
 
         <!-- Zasady i skróty -->
@@ -165,6 +177,7 @@
             <li><strong>Remisy:</strong> pat w końcówce 1 na 1, niewystarczający materiał, trzykrotne powtórzenie pozycji, zasada 50 ruchów oraz głosowanie za remisem.</li>
             <li><strong>Promocja:</strong> pionek promuje na 1. linii któregokolwiek przeciwnika — okno wyboru zawsze czeka na świadome kliknięcie.</li>
             <li><strong>Strzałki taktyczne:</strong> przytrzymaj prawy przycisk myszy i przeciągnij między polami (LPM czyści).</li>
+            <li><strong>Replay i zapis partii:</strong> kliknij ruch lub użyj strzałek <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code>. Możesz też kopiować i wklejać pozycje <code>FEN3</code> / <code>PGN3</code>.</li>
           </ul>
         </div>
       </aside>
@@ -177,6 +190,36 @@
       <h3 id="promoTitle">Wybierz figurę promocji</h3>
       <div id="promoChoices" class="promo-choices"></div>
       <button type="button" id="promoCancelBtn" class="btn promo-cancel">Anuluj (Esc)</button>
+    </div>
+  </div>
+
+  <!-- Modal Importu / Eksportu FEN3 / PGN3 -->
+  <div id="importModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="modal-card modal-wide">
+      <h3 id="importTitle">Import / Eksport (FEN3 / PGN3)</h3>
+      <div class="modal-subbar">
+        <button type="button" id="showFenBtn" class="btn btn-xs">Pokaż FEN3</button>
+        <button type="button" id="showPgnBtn" class="btn btn-xs">Pokaż PGN3</button>
+      </div>
+      <textarea id="notationInput" class="text-input mono notation-textarea" rows="6" placeholder="Wklej zapis FEN3 lub PGN3..."></textarea>
+      <div id="importNotice" class="modal-notice"></div>
+      <div class="modal-actions">
+        <button type="button" id="importApplyBtn" class="btn btn-primary">Wczytaj</button>
+        <button type="button" id="importCopyBtn" class="btn">Kopiuj</button>
+        <button type="button" id="importCloseBtn" class="btn">Zamknij (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal wznowienia zapisanej partii -->
+  <div id="resumeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resumeTitle">
+    <div class="modal-card">
+      <h3 id="resumeTitle">Wznów ostatnią grę</h3>
+      <p id="resumeSummary" class="resume-summary"></p>
+      <div class="modal-actions">
+        <button type="button" id="resumeGameBtn" class="btn btn-primary">Wznów partię</button>
+        <button type="button" id="discardSaveBtn" class="btn">Nowa gra</button>
+      </div>
     </div>
   </div>
 

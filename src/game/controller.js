@@ -1,9 +1,11 @@
 import { AI_LEVELS } from '../ai/levels.js';
 import { createBot } from '../ai/bot.js';
 import { evaluateFor } from '../ai/search.js';
+import { Chess3Engine } from '../chess/engine.js';
+import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3 } from '../chess/notation.js';
 import { PLAYERS } from '../chess/players.js';
 import { createChessClock } from './chess-clock.js';
-import { botSeat, humanSeat, localSeats } from './seats.js';
+import { botSeat, humanSeat, localSeats, rotateSeats } from './seats.js';
 
 const DRAW_MESSAGES = {
   stalemate: 'Remis przez pat w końcówce 1 na 1.',
@@ -13,13 +15,60 @@ const DRAW_MESSAGES = {
   agreement: 'Partia zakończona remisem za porozumieniem graczy.',
 };
 
-export function createGameController({ engine, board, promotion, clock = createChessClock(), botFactory = createBot, view, network }) {
+export function createGameController({ engine, board, promotion, clock = createChessClock(), botFactory = createBot, storage = null, view, network }) {
   let seats = localSeats('Gracz');
   let aiLevel = 4;
   let paused = false;
   let timeControl = '300|3';
   let drawVotes = [false, false, false];
+  let replayPly = null;
   const bot = botFactory({ engine, onResult: onBotResult });
+
+  function isReplaying() {
+    return replayPly !== null;
+  }
+
+  function getDisplayState() {
+    return replayPly === null ? engine : engine.getReplayState(replayPly);
+  }
+
+  function setReplayPly(ply) {
+    if (engine.timeline.length <= 1) {
+      replayPly = null;
+      render();
+      return;
+    }
+    const target = Math.max(0, Math.min(ply, engine.history.length));
+    if (target >= engine.history.length) {
+      replayPly = null;
+    } else {
+      replayPly = target;
+      board.clearSelection();
+    }
+    render();
+  }
+
+  function stepReplay(delta) {
+    if (engine.history.length === 0) return;
+    const cur = replayPly === null ? engine.history.length : replayPly;
+    setReplayPly(cur + delta);
+  }
+
+  function exitReplay() {
+    if (replayPly === null) return;
+    replayPly = null;
+    render();
+  }
+
+  function persist() {
+    if (!storage || !network.isHost()) return;
+    if (engine.history.length === 0 && !engine.initialFen) {
+      storage.clear();
+      return;
+    }
+    const room = network.status();
+    storage.save({ ...serialize(), roomCode: room.online ? room.code : null });
+  }
 
   function clearDrawVotes() {
     drawVotes = [false, false, false];
@@ -54,7 +103,8 @@ export function createGameController({ engine, board, promotion, clock = createC
 
   function renderStatus() {
     view.renderStatus({
-      engine, seats, paused, aiLevel, aiThinking: bot.isThinking(),
+      engine, displayState: getDisplayState(), replayPly,
+      seats, paused, aiLevel, aiThinking: bot.isThinking(),
       drawVotes: [...drawVotes], actionSeat: getActionableSeat(),
       baseTimeSec: clock.baseTimeSec, ...clock.snapshot(),
     });
@@ -66,7 +116,7 @@ export function createGameController({ engine, board, promotion, clock = createC
   }
 
   function canMove(owner) {
-    if (paused || engine.isGameOver || engine.eliminated[owner] || engine.turn !== owner) return false;
+    if (isReplaying() || paused || engine.isGameOver || engine.eliminated[owner] || engine.turn !== owner) return false;
     const room = network.status();
     return seats[owner].kind === 'human' && (!room.online || seats[owner].peerId === room.selfId);
   }
@@ -83,6 +133,7 @@ export function createGameController({ engine, board, promotion, clock = createC
     const moverVoted = drawVotes[owner];
     const events = engine.makeMove(move, promoType, clock.snapshot());
     clock.onMove(owner);
+    replayPly = null;
     board.clearSelection();
     board.clearAnnotations();
 
@@ -106,6 +157,7 @@ export function createGameController({ engine, board, promotion, clock = createC
 
     if (!engine.isGameOver) autoRotate();
     render();
+    persist();
     network.onMove(move, promoType, fromLocalUser);
     maybeTriggerBot();
   }
@@ -146,6 +198,7 @@ export function createGameController({ engine, board, promotion, clock = createC
     bot.cancel();
     const events = engine.eliminateOnTimeout(turn, clock.snapshot());
     clearDrawVotes();
+    replayPly = null;
     if (events.includes('draw')) view.playTone('draw');
     else if (events.includes('check')) view.playTone('check');
     else view.playTone('eliminate');
@@ -153,6 +206,7 @@ export function createGameController({ engine, board, promotion, clock = createC
     notifyEliminationOutcome(events);
     if (!engine.isGameOver) autoRotate();
     render();
+    persist();
     network.broadcast();
     maybeTriggerBot();
   }
@@ -164,6 +218,7 @@ export function createGameController({ engine, board, promotion, clock = createC
     const events = engine.resign(playerId, clock.snapshot());
     if (!events.length) return false;
     clearDrawVotes();
+    replayPly = null;
     board.clearSelection();
     board.clearAnnotations();
     if (events.includes('draw')) view.playTone('draw');
@@ -173,6 +228,7 @@ export function createGameController({ engine, board, promotion, clock = createC
     notifyEliminationOutcome(events);
     if (!engine.isGameOver) autoRotate();
     render();
+    persist();
     network.broadcast();
     maybeTriggerBot();
     return true;
@@ -221,6 +277,7 @@ export function createGameController({ engine, board, promotion, clock = createC
       clearDrawVotes();
       view.onSystemMessage?.(`${PLAYERS[seatId].name} odrzucili propozycję remisu.`);
       render();
+      persist();
       network.broadcast();
       return true;
     }
@@ -230,13 +287,16 @@ export function createGameController({ engine, board, promotion, clock = createC
       drawVotes[seatId] = false;
       view.onSystemMessage?.(`${PLAYERS[seatId].name} wycofali głos za remisem.`);
       render();
+      persist();
       network.broadcast();
       return true;
     }
 
     drawVotes[seatId] = true;
     const accepted = evaluateDrawConsensus();
-    if (!accepted && drawVotes[seatId]) {
+    if (accepted) {
+      replayPly = null;
+    } else if (drawVotes[seatId]) {
       const aliveHumans = [0, 1, 2].filter((i) => !engine.eliminated[i] && seats[i].kind === 'human');
       const count = aliveHumans.filter((i) => drawVotes[i]).length;
       const total = aliveHumans.length;
@@ -244,6 +304,7 @@ export function createGameController({ engine, board, promotion, clock = createC
       view.onSystemMessage?.(`${PLAYERS[seatId].name} ${label} (${count}/${total}).`);
     }
     render();
+    persist();
     network.broadcast();
     return accepted;
   }
@@ -263,13 +324,45 @@ export function createGameController({ engine, board, promotion, clock = createC
     engine.reset();
     clock.reset(timeControl);
     clearDrawVotes();
+    replayPly = null;
     paused = false;
     board.clearSelection();
     board.clearAnnotations();
     if (!network.status().online) board.rotate(0);
     render();
+    persist();
     network.broadcast();
     maybeTriggerBot();
+  }
+
+  function rematch() {
+    if (!network.isHost() || !engine.isGameOver) return false;
+    bot.cancel();
+    promotion.close();
+    seats = rotateSeats(seats);
+    engine.reset();
+    clock.reset(timeControl);
+    clearDrawVotes();
+    replayPly = null;
+    paused = false;
+    board.clearSelection();
+    board.clearAnnotations();
+    const room = network.status();
+    if (room.online) {
+      const mySeat = seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === room.selfId);
+      if (mySeat >= 0) board.rotate(PLAYERS[mySeat].rotView);
+    } else if (seats[0].kind === 'human') {
+      board.rotate(0);
+    } else {
+      const humanIdx = seats.findIndex((seat) => seat.kind === 'human');
+      board.rotate(humanIdx >= 0 ? PLAYERS[humanIdx].rotView : 0);
+    }
+    view.onSystemMessage?.('Rozpoczęto rewanż z rotacją kolorów (Białe → Czarne → Czerwone).');
+    render();
+    persist();
+    network.broadcast();
+    maybeTriggerBot();
+    return true;
   }
 
   function undo() {
@@ -282,10 +375,12 @@ export function createGameController({ engine, board, promotion, clock = createC
     }
     if (Array.isArray(meta?.clocksMs)) clock.restore(meta);
     clearDrawVotes();
+    replayPly = null;
     board.clearSelection();
     board.clearAnnotations({ cancelDrawing: false });
     autoRotate();
     render();
+    persist();
     network.broadcast();
     maybeTriggerBot();
   }
@@ -295,6 +390,7 @@ export function createGameController({ engine, board, promotion, clock = createC
     clearDrawVotes();
     bot.cancel();
     render();
+    persist();
     maybeTriggerBot();
   }
 
@@ -303,12 +399,14 @@ export function createGameController({ engine, board, promotion, clock = createC
     timeControl = value;
     clock.reset(value);
     renderStatus();
+    persist();
     network.broadcast();
   }
 
   function changeAILevel(level) {
     aiLevel = level;
     renderStatus();
+    persist();
     network.broadcast();
   }
 
@@ -318,8 +416,88 @@ export function createGameController({ engine, board, promotion, clock = createC
     clock.resetTick();
     if (paused) bot.cancel();
     renderStatus();
+    persist();
     network.broadcast();
     if (!paused) maybeTriggerBot();
+  }
+
+  function restoreSaved(data) {
+    if (!data?.state) return false;
+    bot.cancel();
+    promotion.close();
+    engine.loadFull(data.state);
+    if (Array.isArray(data.seats) && data.seats.length === 3) {
+      seats = data.seats.map((seat) => (seat.kind === 'human' ? humanSeat('local', seat.nick || 'Gracz') : { ...seat }));
+    }
+    if (typeof data.aiLevel === 'number') aiLevel = data.aiLevel;
+    paused = false;
+    drawVotes = Array.isArray(data.drawVotes) && data.drawVotes.length === 3
+      ? data.drawVotes.map(Boolean)
+      : [false, false, false];
+    if (data.timeControl) {
+      timeControl = data.timeControl;
+      clock.setTimeControl(timeControl);
+    }
+    clock.restore(data);
+    replayPly = null;
+    board.clearSelection();
+    board.clearAnnotations();
+    view.syncControls(aiLevel, timeControl);
+    if (seats[engine.turn]?.kind === 'human') board.rotate(PLAYERS[engine.turn].rotView);
+    else board.rotate(0);
+    view.onSystemMessage?.('Wznowiono ostatnią zapisaną partię.');
+    render();
+    persist();
+    maybeTriggerBot();
+    return true;
+  }
+
+  function discardSaved() {
+    storage?.clear();
+  }
+
+  function exportFen() {
+    return exportFEN3(engine);
+  }
+
+  function exportPgn() {
+    const players = seats.map((seat, i) =>
+      seat.kind === 'ai' ? `Bot AI (poz. ${aiLevel})` : seat.nick || PLAYERS[i].name
+    );
+    return exportPGN3(engine, { players });
+  }
+
+  function importNotation(rawText) {
+    if (!network.isHost()) {
+      throw new Error('Tylko Host może wczytać pozycję w pokoju online.');
+    }
+    const format = detectNotationFormat(rawText);
+    const scratch = new Chess3Engine(engine.graph);
+    if (format === 'fen3') {
+      loadFEN3(scratch, rawText);
+    } else {
+      loadPGN3(scratch, rawText);
+    }
+
+    bot.cancel();
+    promotion.close();
+    engine.loadFull(scratch.serializeFull());
+    clock.reset(timeControl);
+    clearDrawVotes();
+    replayPly = null;
+    paused = false;
+    board.clearSelection();
+    board.clearAnnotations();
+    view.onSystemMessage?.(
+      format === 'fen3'
+        ? 'Wczytano pozycję z zapisu FEN3.'
+        : `Wczytano partię PGN3 (${engine.history.length} ruchów).`
+    );
+    render();
+    persist();
+    network.broadcast();
+    maybeTriggerBot();
+    return { format, moves: engine.history.length };
   }
 
   function serialize() {
@@ -349,6 +527,7 @@ export function createGameController({ engine, board, promotion, clock = createC
       clock.setTimeControl(timeControl);
     }
     clock.restore(data);
+    replayPly = null;
     board.clearSelection();
     view.syncControls(aiLevel, timeControl);
 
@@ -362,8 +541,10 @@ export function createGameController({ engine, board, promotion, clock = createC
     set seats(value) { seats = value; },
     get turn() { return engine.turn; },
     getActionableSeat, clearDrawVotes,
+    isReplaying, getDisplayState, setReplayPly, stepReplay, exitReplay,
+    restoreSaved, discardSaved, exportFen, exportPgn, importNotation,
     canMove, playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,
     tick, resign, resignLocal, resignPeer, voteDraw, handleDrawPeer,
-    reset, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
+    reset, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
   };
 }
