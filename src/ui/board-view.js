@@ -14,6 +14,7 @@ export function createBoardView({
   let showRosette = false;
   let showAttackers = false;
   let inspectedSq = null;
+  let engineHint = null;
 
   function renderBoard() {
     graphics.render({
@@ -27,6 +28,7 @@ export function createBoardView({
       showRosette,
       showAttackers,
       inspectedSq,
+      engineHint,
     });
   }
 
@@ -244,6 +246,20 @@ export function createBoardView({
     if (showAttackers) onInspectSquare?.(inspectedSq);
   }
 
+  function setEngineHint(nextHint) {
+    const normalized = nextHint && typeof nextHint.from === 'number' && typeof nextHint.to === 'number'
+      ? { from: nextHint.from, to: nextHint.to }
+      : null;
+    if (
+      engineHint?.from === normalized?.from
+      && engineHint?.to === normalized?.to
+    ) {
+      return;
+    }
+    engineHint = normalized;
+    renderBoard();
+  }
+
   return {
     render: renderBoard,
     rotate: graphics.rotate,
@@ -254,5 +270,6 @@ export function createBoardView({
     setArrowColor,
     setHelpers,
     getHelpers: () => ({ rosette: showRosette, attackers: showAttackers, inspectedSq }),
+    setEngineHint,
   };
 }

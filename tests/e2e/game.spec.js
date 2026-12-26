@@ -493,3 +493,112 @@ test('shared replay link opens read-only spectator mode and exits cleanly', asyn
   await expect(viewer).not.toHaveURL(/replay=/);
   await expect(viewer.locator('#moveCount')).toHaveText('0 ruchów');
 });
+
+test('replay shows 3-player eval bar, engine hint arrow and interactive evaluation chart', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#evalBar')).toBeHidden();
+
+  // Wejście w Replay uruchamia leniwie analizator w Web Workerze
+  await page.locator('#replayPrevBtn').click();
+  await expect(page.locator('#evalBar')).toBeVisible();
+  await expect(page.locator('#evalChartPanel')).toBeVisible();
+  await expect(page.locator('#evalHintText')).toContainText('Najlepszy ruch', { timeout: 10_000 });
+  await expect(page.locator('.engine-hint-layer line.engine-hint-arrow')).toHaveCount(1);
+  // Warstwa podpowiedzi silnika jest oddzielona od strzałek użytkownika
+  await expect(page.locator('.annotation-layer line')).toHaveCount(0);
+
+  // Przełącznik strzałki ukrywa i pokazuje linię silnika
+  await page.locator('#evalHintToggleBtn').click();
+  await expect(page.locator('#evalHintToggleBtn')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.engine-hint-layer line.engine-hint-arrow')).toHaveCount(0);
+  await page.locator('#evalHintToggleBtn').click();
+  await expect(page.locator('.engine-hint-layer line.engine-hint-arrow')).toHaveCount(1);
+
+  // Kliknięcie kolumny na wykresie przenosi do wybranego półruchu
+  await page.locator('#evalChartSvg [data-chart-ply="0"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('pozycja startowa');
+  await page.locator('#replayEndBtn').click();
+  await expect(page.locator('#evalBar')).toBeHidden();
+  await expect(page.locator('#evalChartPanel')).toBeHidden();
+});
+
+test('series scoreboard updates across rematches and archive reopens finished games', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#nickInput').fill('Ada');
+  await page.locator('#nickInput').press('Tab');
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  // Pierwsza partia: po ruchu Białych jest tura Czarnych (1), więc #drawBtn głosuje za 1
+  await page.locator('#drawBtn').click();
+  await page.locator('[data-draw-vote="0"]').click();
+  await page.locator('[data-draw-vote="2"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('Remis — porozumienie graczy');
+
+  await expect(page.locator('#seriesBoard')).toBeVisible();
+  await expect(page.locator('#seriesBoard')).toContainText('Bilans serii (1 partia)');
+  await expect(page.locator('#archiveCount')).toHaveText('1 partia');
+  await expect(page.locator('#postGameSummary')).toContainText('Remis');
+
+  // Rewanż i druga partia
+  await page.locator('#rematchBtn').click();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await page.locator('#resignBtn').click();
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('#seriesBoard')).toContainText('Bilans serii (2 partii)');
+  await expect(page.locator('#archiveCount')).toHaveText('2 partie');
+
+  // Otwarcie zapisanej partii z archiwum w trybie obserwatora
+  await page.locator('#archiveList [data-archive-open]').first().click();
+  await expect(page.locator('#spectatorBar')).toBeVisible();
+  await expect(page.locator('#netPill')).toHaveText('Powtórka (Obserwator)');
+  await page.locator('#exitSpectatorBtn').click();
+  await expect(page.locator('#spectatorBar')).toBeHidden();
+
+  await page.locator('#clearArchiveBtn').click();
+  await expect(page.locator('#archiveCount')).toHaveText('0 partii');
+});
+
+test('UI preferences persist across reload and host room recovery restores session', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+
+  // Utrwalanie preferencji UI
+  await page.locator('#soundBtn').click();
+  await page.locator('#autoRotateToggle').uncheck();
+  await page.locator('#relaySelect').selectOption('nostr');
+  await page.locator('#variantSelect').selectOption('dead-obstacles');
+  await page.reload();
+
+  await expect(page.locator('#soundBtn')).toHaveText('Dźwięk: Wył');
+  await expect(page.locator('#autoRotateToggle')).not.toBeChecked();
+  await expect(page.locator('#relaySelect')).toHaveValue('nostr');
+  await expect(page.locator('#variantSelect')).toHaveValue('dead-obstacles');
+
+  // Odzyskiwanie pokoju Hosta po odświeżeniu (F5)
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const roomCode = (await page.locator('#activeRoomCode').textContent())?.trim();
+  expect(roomCode).toMatch(/^SZACHY-/);
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+
+  await page.reload();
+  const resumeDialog = page.getByRole('dialog', { name: 'Wznów ostatnią grę' });
+  await expect(resumeDialog).toBeVisible();
+  await expect(page.locator('#resumeRoomBtn')).toBeVisible();
+  await expect(page.locator('#resumeRoomBtn')).toContainText(roomCode);
+  await page.locator('#resumeRoomBtn').click();
+  await expect(resumeDialog).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  await expect(page.locator('#activeRoomCode')).toHaveText(roomCode);
+});

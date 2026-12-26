@@ -9,7 +9,8 @@ export const ARROW_COLORS = {
 
 export function createArrowDefs() {
   const defs = createSvgEl('defs');
-  for (const [key, color] of Object.entries(ARROW_COLORS)) {
+  const allColors = { ...ARROW_COLORS, engine: 'rgba(183, 124, 242, 0.92)' };
+  for (const [key, color] of Object.entries(allColors)) {
     const marker = createSvgEl('marker', {
       id: `arrow-${key}`,
       viewBox: '0 0 10 10',
@@ -68,4 +69,28 @@ export function renderBoardAnnotations(annotationGroup, squares, annotations, ar
       })
     );
   }
+}
+
+export function renderEngineHintArrow(group, squares, hint) {
+  if (!group) return;
+  group.innerHTML = '';
+  if (!hint || hint.from === undefined || hint.to === undefined || hint.from === hint.to) return;
+  const p1 = squares[hint.from]?.center;
+  const p2 = squares[hint.to]?.center;
+  if (!p1 || !p2) return;
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  group.appendChild(
+    createSvgEl('line', {
+      x1: p1.x + ux * 8,
+      y1: p1.y + uy * 8,
+      x2: p2.x - ux * 10,
+      y2: p2.y - uy * 10,
+      class: 'engine-hint-arrow',
+      'marker-end': 'url(#arrow-engine)',
+    })
+  );
 }

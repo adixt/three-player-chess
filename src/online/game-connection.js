@@ -3,7 +3,34 @@ import { applySeatAction, humanSeat, localSeats, openSeat, releaseSeats } from '
 import { createP2PSync } from './p2p-sync.js';
 import { createRoomSession } from './room.js';
 
+export const HOST_ROOM_SESSION_KEY = 'chess3_host_room';
+
+function saveHostSession(code) {
+  try {
+    if (code) globalThis.sessionStorage?.setItem(HOST_ROOM_SESSION_KEY, code);
+    else globalThis.sessionStorage?.removeItem(HOST_ROOM_SESSION_KEY);
+  } catch {
+    // Ignoruj ograniczenia sessionStorage
+  }
+}
+
+function buildRecoveredSeats(savedSeats, selfId, nick) {
+  if (!Array.isArray(savedSeats) || savedSeats.length !== 3) {
+    return { seats: [humanSeat(selfId, nick), openSeat(), openSeat()], hostSeatIdx: 0 };
+  }
+  let hostSeatIdx = savedSeats.findIndex((seat) => seat?.kind === 'human');
+  if (hostSeatIdx < 0) hostSeatIdx = 0;
+  const seats = savedSeats.map((seat, idx) => {
+    if (idx === hostSeatIdx) return humanSeat(selfId, nick);
+    if (seat?.kind === 'ai') return { kind: 'ai', peerId: null, nick: 'Bot AI' };
+    return openSeat();
+  });
+  return { seats, hostSeatIdx };
+}
+
 export function createGameConnection({ connect, game, board, panel, chat, playTone }) {
+  let pendingRecovery = null;
+
   const room = createRoomSession({
     connect,
     getNick: panel.getNick,
@@ -14,31 +41,48 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         game.renderStatus();
       },
       onJoin(code) {
-        game.seats = [humanSeat(room.status().selfId, panel.getNick()), openSeat(), openSeat()];
-        board.rotate(0);
-        panel.setRoomLink(code);
-        panel.notice(`Połączono z pokojem ${code}. Wyślij link znajomym!`);
-        chat.system(`Dołączyłeś do pokoju ${code}.`);
+        const recovery = pendingRecovery;
+        pendingRecovery = null;
+        if (recovery) {
+          const { seats, hostSeatIdx } = buildRecoveredSeats(recovery.savedSeats, room.status().selfId, panel.getNick());
+          game.seats = seats;
+          board.rotate(PLAYERS[hostSeatIdx].rotView);
+          panel.setRoomLink(code);
+          panel.notice(`Przywrócono pokój ${code} jako Host. Wyślij link znajomym!`);
+          chat.system(`Przywrócono sesję pokoju ${code}.`);
+        } else {
+          game.seats = [humanSeat(room.status().selfId, panel.getNick()), openSeat(), openSeat()];
+          board.rotate(0);
+          panel.setRoomLink(code);
+          panel.notice(`Połączono z pokojem ${code}. Wyślij link znajomym!`);
+          chat.system(`Dołączyłeś do pokoju ${code}.`);
+        }
+        if (room.isHost()) saveHostSession(code);
         p2pSync.start();
         game.render();
       },
       onLeave(notify) {
+        pendingRecovery = null;
         p2pSync.stop();
         game.seats = localSeats(panel.getNick());
         panel.setRoomLink(null);
         if (notify) {
+          saveHostSession(null);
           panel.notice('Wrócono do trybu lokalnego.');
           chat.system('Opuszczono pokój online.');
+          game.onLeaveRoom?.();
         }
         game.render();
         game.maybeTriggerBot();
       },
       onError(error) {
+        pendingRecovery = null;
         p2pSync.stop();
         panel.notice(`Błąd połączenia P2P: ${error.message || 'brak dostępu do sieci'}`);
         game.renderStatus();
       },
       onHostChanged() {
+        saveHostSession(room.status().code);
         chat.system('Przejąłeś rolę Hosta pokoju.');
         broadcast();
         p2pSync.syncClockNow();
@@ -107,6 +151,11 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
     onClockSync: (payload, halfRtt) => game.applyClockSync(payload, halfRtt),
     onMetricsChange: () => game.renderStatus(),
   });
+
+  function join(code, relay, options = {}) {
+    pendingRecovery = options?.restoreHostState ? { savedSeats: options.savedSeats || null } : null;
+    return room.join(code, relay);
+  }
 
   function broadcast(targetPeer) {
     if (room.status().online && room.isHost()) room.send('sync', game.serialize(), targetPeer);
@@ -184,7 +233,7 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
   return {
     isHost: room.isHost,
     status: () => ({ ...room.status(), ...p2pSync.getMetrics() }),
-    join: room.join,
+    join,
     leave: room.leave,
     broadcast, onMove, requestSeatChange, requestResign, requestDraw, changeNick, sendChat,
   };

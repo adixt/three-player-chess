@@ -2,7 +2,7 @@ import { AI_LEVELS } from '../ai/levels.js';
 import { createBot } from '../ai/bot.js';
 import { evaluateFor } from '../ai/search.js';
 import { Chess3Engine } from '../chess/engine.js';
-import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3 } from '../chess/notation.js';
+import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3, parsePGN3 } from '../chess/notation.js';
 import { PLAYERS } from '../chess/players.js';
 import { buildReplayUrl, decodeReplayParam } from '../chess/replay-link.js';
 import { isValidVariant, VARIANT_LABELS } from '../chess/variants.js';
@@ -18,17 +18,20 @@ import {
 } from './game-feedback.js';
 import { createReplayState } from './replay-state.js';
 import { botSeat, humanSeat, localSeats, rotateSeats } from './seats.js';
+import { createSeriesTracker } from './series.js';
 
 export function createGameController({
   engine, board, promotion, clock = createChessClock(),
-  botFactory = createBot, storage = null, evaluatePosition = evaluateFor, view, network,
+  botFactory = createBot, storage = null, archive = null, evaluatePosition = evaluateFor, view, network,
 }) {
   let seats = localSeats('Gracz');
   let aiLevel = 4;
   let paused = false;
   let timeControl = '300|3';
   let spectatorMode = false;
+  let gameRecorded = false;
 
+  const series = createSeriesTracker();
   const replay = createReplayState(engine);
   const bot = botFactory({ engine, onResult: onBotResult });
   const drawVoting = createDrawVoting({
@@ -37,6 +40,40 @@ export function createGameController({
     evaluatePosition,
     onSystemMessage: (msg) => view.onSystemMessage?.(msg),
   });
+
+  function playerDisplayNames() {
+    return seats.map((seat, i) =>
+      seat.kind === 'ai' ? `Bot AI (poz. ${aiLevel})` : seat.nick || PLAYERS[i].name
+    );
+  }
+
+  function recordFinishedGame({ updateSeries = true } = {}) {
+    if (spectatorMode || gameRecorded || !engine.isGameOver) return;
+    gameRecorded = true;
+    if (updateSeries) {
+      series.recordResult({
+        winner: engine.winner,
+        drawReason: engine.drawReason,
+        eliminated: engine.eliminated,
+        seats,
+        aiLevel,
+      });
+    }
+    if (archive) {
+      const room = network.status();
+      archive.add({
+        variant: engine.variant,
+        timeControl,
+        moves: engine.history.length,
+        winner: engine.winner,
+        drawReason: engine.drawReason,
+        players: playerDisplayNames(),
+        pgn: exportPgn(),
+        roomCode: room.online ? room.code : null,
+      });
+      view.onArchiveChange?.();
+    }
+  }
 
   function findPeerSeat(peerId) {
     return seats.findIndex((seat, i) => !engine.eliminated[i] && seat.kind === 'human' && seat.peerId === peerId);
@@ -58,7 +95,11 @@ export function createGameController({
       return;
     }
     const room = network.status();
-    storage.save({ ...serialize(), roomCode: room.online ? room.code : null });
+    storage.save({
+      ...serialize(),
+      roomCode: room.online ? room.code : null,
+      roomRelay: room.online ? room.relay : null,
+    });
   }
 
   function renderStatus() {
@@ -66,6 +107,7 @@ export function createGameController({
       engine, displayState: replay.getDisplayState(), replayPly: replay.getPly(),
       seats, paused, aiLevel, aiThinking: bot.isThinking(),
       spectatorMode, variant: engine.variant,
+      series: series.snapshot(),
       drawVotes: drawVoting.snapshot(), actionSeat: spectatorMode ? -1 : getActionableSeat(),
       baseTimeSec: clock.baseTimeSec, ...clock.snapshot(),
     });
@@ -121,6 +163,7 @@ export function createGameController({
       view.onSystemMessage?.(DRAW_MESSAGES[engine.drawReason] || 'Partia zakończona remisem.');
     }
     if (!engine.isGameOver) autoRotate();
+    else recordFinishedGame({ updateSeries: true });
     render();
     persist();
     network.onMove(move, promoType, fromLocalUser);
@@ -160,6 +203,7 @@ export function createGameController({
     const outcomeMsg = eliminationSystemMessage(engine, events);
     if (outcomeMsg) view.onSystemMessage?.(outcomeMsg);
     if (!engine.isGameOver) autoRotate();
+    else recordFinishedGame({ updateSeries: true });
     render();
     persist();
     network.broadcast();
@@ -208,6 +252,7 @@ export function createGameController({
       replay.resetLive();
       view.playTone('draw');
       view.onSystemMessage?.(DRAW_MESSAGES.agreement);
+      recordFinishedGame({ updateSeries: true });
     });
     if (changed) {
       render();
@@ -233,6 +278,8 @@ export function createGameController({
     engine.reset();
     clock.reset(timeControl);
     drawVoting.clear();
+    series.reset();
+    gameRecorded = false;
     paused = false;
     clearBoardAndReplay();
     if (!network.status().online) board.rotate(0);
@@ -242,11 +289,22 @@ export function createGameController({
     maybeTriggerBot();
   }
 
+  function resetSeries() {
+    if (spectatorMode || !network.isHost()) return false;
+    series.reset();
+    renderStatus();
+    persist();
+    network.broadcast();
+    return true;
+  }
+
   function rematch() {
     if (spectatorMode || !network.isHost() || !engine.isGameOver) return false;
     bot.cancel();
     promotion.close();
     seats = rotateSeats(seats);
+    series.onRematch(seats, aiLevel);
+    gameRecorded = false;
     engine.reset();
     clock.reset(timeControl);
     drawVoting.clear();
@@ -271,6 +329,7 @@ export function createGameController({
       while (engine.snapshots.length > 0 && seats[engine.turn].kind === 'ai') meta = engine.undo();
     }
     if (Array.isArray(meta?.clocksMs)) clock.restore(meta);
+    if (!engine.isGameOver) gameRecorded = false;
     drawVoting.clear();
     replay.resetLive();
     board.clearSelection();
@@ -326,6 +385,7 @@ export function createGameController({
     engine.reset(variant);
     clock.reset(timeControl);
     drawVoting.clear();
+    gameRecorded = false;
     paused = false;
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant);
@@ -338,10 +398,7 @@ export function createGameController({
   }
 
   function buildShareReplayUrl(baseHref) {
-    const players = seats.map((seat, i) =>
-      seat.kind === 'ai' ? `Bot AI (poz. ${aiLevel})` : seat.nick || PLAYERS[i].name
-    );
-    return buildReplayUrl(baseHref, engine, { players });
+    return buildReplayUrl(baseHref, engine, { players: playerDisplayNames() });
   }
 
   function loadReplayLink(param) {
@@ -351,6 +408,7 @@ export function createGameController({
     engine.loadFull(decoded.engine.serializeFull());
     seats = decoded.players.map((nick) => humanSeat('spectator', nick));
     spectatorMode = true;
+    gameRecorded = true;
     paused = false;
     drawVoting.clear();
     clearBoardAndReplay();
@@ -360,9 +418,33 @@ export function createGameController({
     return { moves: engine.history.length, variant: engine.variant };
   }
 
+  function openArchivedGame(entry) {
+    if (!entry || typeof entry.pgn !== 'string') {
+      throw new Error('Brak zapisu PGN3 dla wybranej partii.');
+    }
+    const parsed = parsePGN3(entry.pgn, engine.graph);
+    const names = Array.isArray(entry.players) && entry.players.length === 3
+      ? entry.players
+      : [parsed.headers?.White, parsed.headers?.Black, parsed.headers?.Red];
+    bot.cancel();
+    promotion.close();
+    engine.loadFull(parsed.engine.serializeFull());
+    seats = names.map((nick, i) => humanSeat('spectator', nick || PLAYERS[i].name));
+    spectatorMode = true;
+    gameRecorded = true;
+    paused = false;
+    drawVoting.clear();
+    clearBoardAndReplay();
+    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.onSystemMessage?.(`Otwarto partię z archiwum (${engine.history.length} ruchów, wariant: ${VARIANT_LABELS[engine.variant]}).`);
+    render();
+    return { moves: engine.history.length, variant: engine.variant };
+  }
+
   function exitSpectatorMode() {
     if (!spectatorMode) return;
     spectatorMode = false;
+    gameRecorded = false;
     engine.reset('classic');
     seats = localSeats('Gracz');
     clock.reset(timeControl);
@@ -388,6 +470,9 @@ export function createGameController({
     if (typeof data.aiLevel === 'number') aiLevel = data.aiLevel;
     paused = false;
     drawVoting.restore(data.drawVotes);
+    if (data.series) series.restore(data.series);
+    else series.reset();
+    gameRecorded = engine.isGameOver;
     if (data.timeControl) {
       timeControl = data.timeControl;
       clock.setTimeControl(timeControl);
@@ -408,10 +493,7 @@ export function createGameController({
   }
 
   function exportPgn() {
-    const players = seats.map((seat, i) =>
-      seat.kind === 'ai' ? `Bot AI (poz. ${aiLevel})` : seat.nick || PLAYERS[i].name
-    );
-    return exportPGN3(engine, { players });
+    return exportPGN3(engine, { players: playerDisplayNames() });
   }
 
   function importNotation(rawText) {
@@ -426,6 +508,7 @@ export function createGameController({
     bot.cancel();
     promotion.close();
     engine.loadFull(scratch.serializeFull());
+    gameRecorded = engine.isGameOver;
     clock.reset(timeControl);
     drawVoting.clear();
     paused = false;
@@ -440,6 +523,16 @@ export function createGameController({
     network.broadcast();
     maybeTriggerBot();
     return { format, moves: engine.history.length };
+  }
+
+  function getReplayFrame(ply) {
+    const target = ply === null || ply === undefined ? engine.timeline.length - 1 : ply;
+    const idx = Math.max(0, Math.min(target, engine.timeline.length - 1));
+    return engine.timeline[idx] || null;
+  }
+
+  function onLeaveRoom() {
+    persist();
   }
 
   function getClockSyncPayload() {
@@ -466,11 +559,13 @@ export function createGameController({
   function serialize() {
     return {
       state: engine.serializeFull(), seats, aiLevel, paused, timeControl,
+      series: series.snapshot(),
       drawVotes: drawVoting.snapshot(), ...clock.snapshot(),
     };
   }
 
   function sync(data) {
+    const wasOver = engine.isGameOver;
     bot.cancel();
     promotion.close();
     engine.loadFull(data.state);
@@ -478,6 +573,12 @@ export function createGameController({
     aiLevel = data.aiLevel;
     paused = !!data.paused;
     drawVoting.restore(data.drawVotes);
+    if (data.series) series.restore(data.series);
+    if (!wasOver && engine.isGameOver) {
+      recordFinishedGame({ updateSeries: false });
+    } else {
+      gameRecorded = engine.isGameOver;
+    }
     if (data.timeControl) {
       timeControl = data.timeControl;
       clock.setTimeControl(timeControl);
@@ -500,13 +601,15 @@ export function createGameController({
     clearDrawVotes: drawVoting.clear,
     isReplaying: replay.isReplaying,
     getDisplayState: replay.getDisplayState,
+    getReplayFrame,
     setReplayPly, stepReplay, exitReplay,
     restoreSaved, discardSaved: () => storage?.clear(),
     exportFen, exportPgn, importNotation,
-    buildShareReplayUrl, loadReplayLink, exitSpectatorMode, changeVariant,
+    buildShareReplayUrl, loadReplayLink, openArchivedGame, exitSpectatorMode, changeVariant,
+    onLeaveRoom,
     canMove, playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,
     tick, resign, resignLocal, resignPeer, voteDraw, handleDrawPeer,
     getClockSyncPayload, applyClockSync,
-    reset, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
+    reset, resetSeries, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
   };
 }

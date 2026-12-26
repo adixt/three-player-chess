@@ -3,14 +3,15 @@ import { formatClock } from '../game/chess-clock.js';
 import { renderDrawAndGameActions } from './draw-controls.js';
 import { renderMoveHistory } from './history-view.js';
 import { renderPlayerCards } from './player-cards.js';
+import { renderSeriesBoard } from './series-board.js';
 import { renderStatusBanner } from './status-banner.js';
 
 export function createGamePanel({
-  statusBanner, spectatorBar, playersList, moveHistoryEl, moveCountEl,
+  statusBanner, spectatorBar, playersList, seriesBoard, moveHistoryEl, moveCountEl,
   drawOfferBar, drawBtn, resignBtn, rematchBtn,
   replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
   undoBtn, resetBtn, timeControlSelect, variantSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
-  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw, onSelectPly,
+  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw, onSelectPly, onResetSeries,
 }) {
   function render(rawState) {
     const state = {
@@ -32,6 +33,11 @@ export function createGamePanel({
       state,
       { onDrawVote, onDeclineDraw }
     );
+    renderSeriesBoard(seriesBoard, state.series, {
+      isHost: state.isHost,
+      spectatorMode: state.spectatorMode,
+      onReset: onResetSeries,
+    });
     renderMoveHistory(
       { moveHistoryEl, moveCountEl, replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn },
       state,

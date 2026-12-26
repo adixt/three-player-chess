@@ -11,6 +11,12 @@ function cloneFrame(frame) {
     ...frame,
     eliminated: [...frame.eliminated],
     checks: [...frame.checks],
+    castling: Array.isArray(frame.castling)
+      ? frame.castling.map((c) => ({ K: !!c.K, Q: !!c.Q }))
+      : undefined,
+    epTargets: Array.isArray(frame.epTargets)
+      ? frame.epTargets.map((e) => (e ? { ...e } : null))
+      : undefined,
     lastMove: frame.lastMove ? { ...frame.lastMove } : null,
     captured: cloneCaptured(frame.captured),
   };
@@ -24,6 +30,8 @@ export function captureReplayFrame(engine) {
     winner: engine.winner,
     drawReason: engine.drawReason,
     variant: engine.variant || 'classic',
+    castling: engine.castling.map((c) => ({ K: c.K, Q: c.Q })),
+    epTargets: engine.epTargets.map((e) => (e ? { ...e } : null)),
     checks: [engine.isInCheck(0), engine.isInCheck(1), engine.isInCheck(2)],
     lastMove: engine.lastMove ? { ...engine.lastMove } : null,
     captured: cloneCaptured(engine.captured),

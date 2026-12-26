@@ -1,0 +1,348 @@
+/* Pasek ewaluacji i strzałka podpowiedzi silnika */
+.eval-bar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+}
+
+.eval-bar.loading .eval-hint-text {
+  opacity: 0.72;
+}
+
+.eval-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: #0f0e0c;
+  border: 1px solid #3c362f;
+}
+
+.eval-seg {
+  height: 100%;
+  transition: width 0.28s ease;
+}
+
+.eval-seg-p0 { background: var(--p0-color); }
+.eval-seg-p1 { background: #3b4048; }
+.eval-seg-p2 { background: var(--p2-color); }
+
+.eval-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 0.76rem;
+}
+
+.eval-scores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.eval-score-chip {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #23201c;
+  border: 1px solid #39342e;
+  color: var(--text);
+}
+
+.eval-score-chip.eval-p0 strong { color: #f6f3eb; }
+.eval-score-chip.eval-p1 strong { color: #a7b0be; }
+.eval-score-chip.eval-p2 strong { color: #f16a65; }
+
+.eval-pct {
+  color: var(--muted);
+  font-size: 0.7rem;
+  margin-left: 2px;
+}
+
+.eval-hint-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eval-hint-text {
+  color: #e4d1fa;
+  font-weight: 600;
+}
+
+.engine-hint-layer {
+  pointer-events: none;
+}
+
+.engine-hint-arrow {
+  stroke: rgba(183, 124, 242, 0.92);
+  stroke-width: 5.2;
+  stroke-linecap: round;
+  stroke-dasharray: 8 5;
+  opacity: 0.92;
+}
+
+/* Wykres oceny i podsumowanie po partii */
+.eval-chart-panel {
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#evalChartSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chart-grid {
+  stroke: rgba(158, 150, 137, 0.22);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chart-grid-mid {
+  stroke: rgba(212, 163, 89, 0.28);
+}
+
+.eval-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.eval-line-p0 { stroke: #f6f3eb; }
+.eval-line-p1 { stroke: #8f9aa8; }
+.eval-line-p2 { stroke: #e04c47; }
+
+.chart-cursor {
+  stroke: #b77cf2;
+  stroke-width: 1.8;
+}
+
+.chart-turning-dot {
+  fill: #f2b83a;
+  stroke: #181613;
+  stroke-width: 1.4;
+}
+
+.chart-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.chart-hit:hover {
+  fill: rgba(183, 124, 242, 0.14);
+}
+
+.post-game-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.74rem;
+}
+
+.summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.summary-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-item {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #23201c;
+  border: 1px solid #39342e;
+}
+
+.legend-item.p0 { color: #f6f3eb; }
+.legend-item.p1 { color: #a7b0be; }
+.legend-item.p2 { color: #f16a65; }
+
+.chart-jump-btn {
+  border-color: rgba(242, 184, 58, 0.45);
+  color: #ffe29a;
+}
+
+/* Bilans serii rewanżów */
+.series-board {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--panel-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.series-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.series-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.series-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--panel-dark);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  font-size: 0.76rem;
+}
+
+.series-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.series-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.series-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.series-wdl {
+  color: var(--muted);
+  font-size: 0.71rem;
+}
+
+.series-pts {
+  color: var(--text);
+}
+
+/* Archiwum partii */
+.archive-section {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.archive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.archive-head h3 {
+  font-size: 0.78rem;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.archive-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.archive-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.archive-empty {
+  font-size: 0.75rem;
+  color: var(--muted);
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--panel-dark);
+  text-align: center;
+}
+
+.archive-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--panel-dark);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.archive-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.archive-outcome {
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.archive-meta {
+  font-size: 0.69rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.archive-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
