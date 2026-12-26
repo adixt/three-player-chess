@@ -178,12 +178,13 @@ test('two browsers join by link, exchange moves and chat, then transfer hosting'
 
   await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
   await expect(second.locator('#netPill')).toContainText('2 os.');
-  const firstIsHost = (await page.locator('#roomRoleTag').textContent()) === 'Jesteś Hostem';
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent())?.includes('Host');
   const [host, guest] = firstIsHost ? [page, second] : [second, page];
-  await expect(guest.locator('#roomRoleTag')).toHaveText('Gość');
+  await expect(guest.locator('#roomRoleTag')).toContainText('Gość');
   await expect(guest.locator('#resetBtn')).toBeDisabled();
   await guest.locator('[data-take-seat="1"]').click();
   await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
+  await expect(guest.locator('#roomRoleTag')).toHaveText('Gość');
   await guest.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
 
   await clickSquare(host, 12);
@@ -231,7 +232,7 @@ test('two browsers negotiate a draw and resign over P2P', async ({ page, context
 
   await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
   await expect(second.locator('#netPill')).toContainText('2 os.');
-  const firstIsHost = (await page.locator('#roomRoleTag').textContent()) === 'Jesteś Hostem';
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent())?.includes('Host');
   const [host, guest] = firstIsHost ? [page, second] : [second, page];
   await guest.locator('[data-take-seat="1"]').click();
   await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
