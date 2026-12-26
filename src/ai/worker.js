@@ -4,10 +4,11 @@ import { analyzeGameTimeline, analyzePosition, engineFromReplayFrame } from './a
 import { searchBestMove } from './search.js';
 
 const graph = buildMoveGraph();
-const TRUSTED_ORIGINS = new Set([self.location.origin]);
+// Dedicated Web Workers always emit MessageEvent with origin === '' from their same-origin owner.
+const TRUSTED_ORIGINS = new Set(['', self.location.origin]);
 
 self.onmessage = (event) => {
-  if (!event.origin || !TRUSTED_ORIGINS.has(event.origin)) {
+  if (!TRUSTED_ORIGINS.has(event.origin)) {
     return;
   }
 
