@@ -98,7 +98,7 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
       },
       onPeerDeparted(peerId) {
         releaseSeats(game.seats, peerId);
-        game.clearDrawVotes();
+        game.onSeatChanged?.();
       },
       onPeerLeave(nick) {
         chat.system(`${nick} opuścił pokój.`);
@@ -130,6 +130,12 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
       },
       onDraw(data, peerId) {
         if (room.isHost()) game.handleDrawPeer(peerId, data?.action || 'toggle');
+      },
+      onTakeback(data, peerId) {
+        if (room.isHost()) game.handleTakebackPeer?.(peerId, data?.action || 'toggle');
+      },
+      onReady(_data, peerId) {
+        if (room.isHost()) game.handleReadyPeer?.(peerId);
       },
       onPing(data, peerId) {
         p2pSync.handlePing(data, peerId);
@@ -171,7 +177,7 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
     const { selfId, hostId } = room.status();
     const taken = applySeatAction(game.seats, seatId, action, peerId, nick, hostId);
     if (taken && peerId === selfId) board.rotate(PLAYERS[seatId].rotView);
-    game.clearDrawVotes();
+    game.onSeatChanged?.(seatId);
     broadcast();
     game.render();
     game.maybeTriggerBot();
@@ -230,11 +236,33 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
     }
   }
 
+  function requestTakeback(action = 'toggle') {
+    const { online, selfId } = room.status();
+    if (!online) {
+      game.undo();
+    } else if (room.isHost()) {
+      game.handleTakebackPeer?.(selfId, action);
+    } else {
+      room.send('takeback', { action });
+    }
+  }
+
+  function requestReady(seatId = null) {
+    const { online, selfId } = room.status();
+    if (!online) {
+      game.toggleReadyLocal?.(seatId);
+    } else if (room.isHost()) {
+      game.handleReadyPeer?.(selfId);
+    } else {
+      room.send('ready', {});
+    }
+  }
+
   return {
     isHost: room.isHost,
     status: () => ({ ...room.status(), ...p2pSync.getMetrics() }),
     join,
     leave: room.leave,
-    broadcast, onMove, requestSeatChange, requestResign, requestDraw, changeNick, sendChat,
+    broadcast, onMove, requestSeatChange, requestResign, requestDraw, requestTakeback, requestReady, changeNick, sendChat,
   };
 }

@@ -105,6 +105,8 @@ export function createRoomSession({ connect, getNick, events }) {
         chat: events.onChat,
         resign: (data, peerId) => events.onResign?.(data, peerId),
         draw: (data, peerId) => events.onDraw?.(data, peerId),
+        takeback: (data, peerId) => events.onTakeback?.(data, peerId),
+        ready: (data, peerId) => events.onReady?.(data, peerId),
         ping: (data, peerId) => events.onPing?.(data, peerId),
         pong: (data, peerId) => events.onPong?.(data, peerId),
         clk: (data, peerId) => events.onClock?.(data, peerId),

@@ -602,3 +602,138 @@ test('UI preferences persist across reload and host room recovery restores sessi
   await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
   await expect(page.locator('#activeRoomCode')).toHaveText(roomCode);
 });
+
+test('SVG piece animations respect prefers-reduced-motion and run when motion is enabled', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+
+  // Z reducedMotion: 'reduce' (ustawione w beforeEach) ruch nie uruchamia klasy piece-animating
+  await page.evaluate(() => {
+    window.__animSeen = false;
+    const obs = new MutationObserver(() => {
+      if (document.querySelector('.piece-animating')) window.__animSeen = true;
+    });
+    obs.observe(document.getElementById('boardSvg'), { subtree: true, childList: true, attributes: true });
+    window.__animObs = obs;
+  });
+  await clickSquare(page, 12);
+  await clickSquare(page, 20);
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+  expect(await page.evaluate(() => window.__animSeen)).toBe(false);
+
+  // Po włączeniu normalnych animacji ruch płynnie animuje figurę SVG i kończy bez wiszącej klasy
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  expect(await page.evaluate(() => window.__animSeen)).toBe(true);
+  await expect(page.locator('.piece-animating')).toHaveCount(0);
+  await page.evaluate(() => window.__animObs?.disconnect());
+});
+
+test('premove queues before turn, cancels on Escape and executes automatically when turn arrives', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+
+  // W turze Białych Czarne kolejkują premove d7-d6, a potem anulują klawiszem Esc
+  await clickSquare(page, 44);
+  await expect(page.locator('.premove-dot')).not.toHaveCount(0);
+  await clickSquare(page, 52);
+  await expect(page.locator('#premoveBanner')).toBeVisible();
+  await expect(page.locator('.overlay-premove')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#premoveBanner')).toBeHidden();
+  await expect(page.locator('.overlay-premove')).toHaveCount(0);
+
+  // Ponowne zakolejkowanie premove d7-d6 przez Czarne -> po ruchu Białych e2-e4 wykonuje się automatycznie
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+  await expect(page.locator('#premoveBanner')).toBeVisible();
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#moveHistory li').nth(0)).toHaveText('1. B e2-e4');
+  await expect(page.locator('#moveHistory li').nth(1)).toHaveText('2. Cz d7-d6');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+  await expect(page.locator('#premoveBanner')).toBeHidden();
+});
+
+test('custom time control creator sets custom clock and awards elimination bonus', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#customTimeBtn').click();
+  const dialog = page.getByRole('dialog', { name: 'Własna kontrola czasu' });
+  await expect(dialog).toBeVisible();
+
+  await page.locator('#customMinutesInput').fill('2');
+  await page.locator('#customSecondsInput').fill('30');
+  await page.locator('#customIncrementInput').fill('4');
+  await page.locator('#customElimBonusInput').fill('20');
+  await expect(page.locator('#customTimePreview')).toHaveText('Podgląd: 2:30 + 4 (+20s/elim)');
+  await page.locator('#customTimeApplyBtn').click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.locator('#timeControlSelect')).toHaveValue('150|4|20');
+  await expect(page.locator('[data-clock-id="1"]')).toHaveText('2:30');
+
+  // Poddanie Białych przyznaje +20s bonusu pozostałym graczom (2:30 -> 2:50)
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('[data-clock-id="1"]')).toHaveText('2:50');
+  await expect(page.locator('[data-clock-id="2"]')).toHaveText('2:50');
+  await expect(page.locator('.chat-msg').last()).toContainText('+20s bonusu za eliminację');
+});
+
+test('P2P room shows invite QR code, gates start with ready lobby and supports voted takeback', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+  const second = await context.newPage();
+  await second.emulateMedia({ reducedMotion: 'reduce' });
+
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const link = page.url();
+
+  // Kod QR do zaproszenia w pokoju
+  await page.locator('#showQrBtn').click();
+  await expect(page.locator('#roomQrBox')).toBeVisible();
+  await expect(page.locator('#roomQrCanvas svg.qr-svg path')).toHaveCount(1);
+
+  await second.goto(link);
+  await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
+  await expect(second.locator('#netPill')).toContainText('2 os.');
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent())?.includes('Host');
+  const [host, guest] = firstIsHost ? [page, second] : [second, page];
+  await guest.locator('[data-take-seat="1"]').click();
+  await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
+  await guest.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+
+  // Lobby gotowości blokuje ruch do czasu potwierdzenia przez obu graczy
+  await host.locator('#readyLobbyToggle').check();
+  await expect(host.locator('#readyLobbyBar')).toContainText('Lobby gotowości (0/2)');
+  await expect(guest.locator('#readyLobbyBar')).toContainText('Lobby gotowości (0/2)');
+  await expect(host.locator('#statusBanner')).toContainText('Lobby gotowości');
+
+  await clickSquare(host, 12);
+  await expect(host.locator('.move-dot')).toHaveCount(0);
+
+  await host.locator('#readyBtn').click();
+  await expect(guest.locator('#readyLobbyBar')).toContainText('Lobby gotowości (1/2)');
+  await guest.locator('#readyBtn').click();
+  await expect(host.locator('#statusBanner')).toContainText('Tura: Białe');
+  await expect(guest.locator('#statusBanner')).toContainText('Tura: Białe');
+
+  // Ruch Hosta, następnie prośba Gościa o cofnięcie (takeback) i zgoda Hosta
+  await clickSquare(host, 12);
+  await clickSquare(host, 20);
+  await expect(guest.locator('#moveCount')).toHaveText('1 ruchów');
+
+  await expect(guest.locator('#undoBtn')).toBeEnabled();
+  await guest.locator('#undoBtn').click();
+  await expect(host.locator('#takebackOfferBar')).toBeVisible();
+  await expect(host.locator('#takebackOfferBar')).toContainText('Prośba o cofnięcie (1/2)');
+  await host.locator('[data-accept-takeback]').click();
+
+  await expect(host.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(guest.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(host.locator('#takebackOfferBar')).toBeHidden();
+});

@@ -299,3 +299,57 @@
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+.status-banner.ready {
+  border-color: #41c65c;
+  background: rgba(65, 198, 92, 0.15);
+  color: #c8f5d0;
+}
+
+.premove-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(66, 153, 240, 0.16);
+  border: 1px solid rgba(66, 153, 240, 0.5);
+  color: #cce6ff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.overlay-premove {
+  fill: rgba(66, 153, 240, 0.38);
+}
+
+.premove-dot {
+  fill: rgba(66, 153, 240, 0.78);
+  stroke: rgba(15, 25, 38, 0.65);
+  stroke-width: 1.2;
+  pointer-events: none;
+}
+
+.premove-line {
+  stroke: rgba(92, 180, 255, 0.85);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+
+.piece-group.piece-animating {
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.4));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boardRotator {
+    transition: none;
+  }
+
+  .clock-box.low {
+    animation: none;
+  }
+}

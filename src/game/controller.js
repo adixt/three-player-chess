@@ -7,7 +7,7 @@ import { PLAYERS } from '../chess/players.js';
 import { buildReplayUrl, decodeReplayParam } from '../chess/replay-link.js';
 import { isValidVariant, VARIANT_LABELS } from '../chess/variants.js';
 import { adjustClocksForLatency } from '../online/p2p-sync.js';
-import { createChessClock } from './chess-clock.js';
+import { createChessClock, formatTimeControlValue, parseTimeControl } from './chess-clock.js';
 import { createDrawVoting } from './draw-voting.js';
 import {
   computeRematchViewRotation,
@@ -16,9 +16,12 @@ import {
   toneForElimination,
   toneForMove,
 } from './game-feedback.js';
+import { createPremoveQueue } from './premove.js';
+import { createReadyLobby } from './ready-lobby.js';
 import { createReplayState } from './replay-state.js';
 import { botSeat, humanSeat, localSeats, rotateSeats } from './seats.js';
 import { createSeriesTracker } from './series.js';
+import { createTakebackVoting } from './takeback-voting.js';
 
 export function createGameController({
   engine, board, promotion, clock = createChessClock(),
@@ -30,14 +33,26 @@ export function createGameController({
   let timeControl = '300|3';
   let spectatorMode = false;
   let gameRecorded = false;
+  let premoveDepth = 0;
 
   const series = createSeriesTracker();
   const replay = createReplayState(engine);
   const bot = botFactory({ engine, onResult: onBotResult });
+  const premoves = createPremoveQueue();
   const drawVoting = createDrawVoting({
     engine,
     getSeats: () => seats,
     evaluatePosition,
+    onSystemMessage: (msg) => view.onSystemMessage?.(msg),
+  });
+  const takebackVoting = createTakebackVoting({
+    engine,
+    getSeats: () => seats,
+    onSystemMessage: (msg) => view.onSystemMessage?.(msg),
+  });
+  const readyLobby = createReadyLobby({
+    engine,
+    getSeats: () => seats,
     onSystemMessage: (msg) => view.onSystemMessage?.(msg),
   });
 
@@ -79,6 +94,10 @@ export function createGameController({
     return seats.findIndex((seat, i) => !engine.eliminated[i] && seat.kind === 'human' && seat.peerId === peerId);
   }
 
+  function findSeatedPeer(peerId) {
+    return seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === peerId);
+  }
+
   function getActionableSeat() {
     if (engine.isGameOver) return -1;
     const room = network.status();
@@ -86,6 +105,25 @@ export function createGameController({
     if (!engine.eliminated[engine.turn] && seats[engine.turn].kind === 'human') return engine.turn;
     const aliveHumans = [0, 1, 2].filter((i) => !engine.eliminated[i] && seats[i].kind === 'human');
     return aliveHumans.length === 1 ? aliveHumans[0] : -1;
+  }
+
+  function getLocalSeatedSlot() {
+    const room = network.status();
+    if (room.online) return findSeatedPeer(room.selfId);
+    const actionable = getActionableSeat();
+    if (actionable >= 0) return actionable;
+    return seats.findIndex((seat) => seat.kind === 'human');
+  }
+
+  function getVisiblePremoves() {
+    if (spectatorMode || replay.isReplaying() || engine.isGameOver) return [];
+    const room = network.status();
+    if (room.online) {
+      const seatId = findPeerSeat(room.selfId);
+      const pm = seatId >= 0 ? premoves.get(seatId) : null;
+      return pm ? [pm] : [];
+    }
+    return premoves.snapshot().filter(Boolean);
   }
 
   function persist() {
@@ -107,8 +145,14 @@ export function createGameController({
       engine, displayState: replay.getDisplayState(), replayPly: replay.getPly(),
       seats, paused, aiLevel, aiThinking: bot.isThinking(),
       spectatorMode, variant: engine.variant,
+      timeControl, elimBonusSec: clock.elimBonusSec,
       series: series.snapshot(),
-      drawVotes: drawVoting.snapshot(), actionSeat: spectatorMode ? -1 : getActionableSeat(),
+      drawVotes: drawVoting.snapshot(),
+      takeback: takebackVoting.snapshot(),
+      readyLobby: readyLobby.snapshot(),
+      premoves: getVisiblePremoves(),
+      actionSeat: spectatorMode ? -1 : getActionableSeat(),
+      mySeat: spectatorMode ? -1 : getLocalSeatedSlot(),
       baseTimeSec: clock.baseTimeSec, ...clock.snapshot(),
     });
   }
@@ -140,9 +184,73 @@ export function createGameController({
   }
 
   function canMove(owner) {
-    if (spectatorMode || replay.isReplaying() || paused || engine.isGameOver || engine.eliminated[owner] || engine.turn !== owner) return false;
+    if (
+      spectatorMode || replay.isReplaying() || paused || readyLobby.isWaiting()
+      || engine.isGameOver || engine.eliminated[owner] || engine.turn !== owner
+    ) {
+      return false;
+    }
     const room = network.status();
     return seats[owner].kind === 'human' && (!room.online || seats[owner].peerId === room.selfId);
+  }
+
+  function canPremove(owner) {
+    if (
+      spectatorMode || replay.isReplaying() || paused || readyLobby.isWaiting()
+      || engine.isGameOver || engine.eliminated[owner] || engine.turn === owner
+    ) {
+      return false;
+    }
+    const room = network.status();
+    return seats[owner]?.kind === 'human' && (!room.online || seats[owner].peerId === room.selfId);
+  }
+
+  function queuePremove(move) {
+    if (!move || typeof move.from !== 'number' || typeof move.to !== 'number') return false;
+    const piece = engine.board[move.from];
+    if (!piece || !canPremove(piece.owner)) return false;
+    const saved = premoves.set(piece.owner, { from: move.from, to: move.to, promoType: 'Q' });
+    if (saved) render();
+    return saved;
+  }
+
+  function cancelPremoves(owner = null) {
+    let changed = false;
+    if (owner !== null && owner !== undefined) {
+      changed = premoves.clear(owner);
+    } else {
+      const room = network.status();
+      if (room.online) {
+        const seatId = findSeatedPeer(room.selfId);
+        if (seatId >= 0) changed = premoves.clear(seatId);
+      } else {
+        changed = premoves.clearAll();
+      }
+    }
+    if (changed) render();
+    return changed;
+  }
+
+  function flushQueuedPremove() {
+    if (premoveDepth >= 6 || spectatorMode || replay.isReplaying() || paused || readyLobby.isWaiting() || engine.isGameOver) {
+      return false;
+    }
+    const owner = engine.turn;
+    if (!canMove(owner)) return false;
+    const queued = premoves.consume(owner);
+    if (!queued) return false;
+    const legal = findMove(queued.from, queued.to);
+    if (!legal) {
+      render();
+      return false;
+    }
+    premoveDepth++;
+    try {
+      executeMove(legal, queued.promoType || 'Q', true);
+    } finally {
+      premoveDepth--;
+    }
+    return true;
   }
 
   function autoRotate() {
@@ -153,10 +261,23 @@ export function createGameController({
 
   function executeMove(move, promoType = 'Q', fromLocalUser = false) {
     const owner = engine.turn;
+    const prevElim = [engine.eliminated[0], engine.eliminated[1], engine.eliminated[2]];
     const events = engine.makeMove(move, promoType, clock.snapshot());
     clock.onMove(owner);
+
+    const newlyEliminated = [0, 1, 2].filter((i) => !prevElim[i] && engine.eliminated[i]).length;
+    if (newlyEliminated > 0 && !engine.isGameOver && clock.baseTimeSec > 0 && clock.elimBonusSec > 0) {
+      const credited = clock.awardEliminationBonus(owner, newlyEliminated);
+      if (credited.length > 0) {
+        view.onSystemMessage?.(`${PLAYERS[owner].name} otrzymują +${clock.elimBonusSec * newlyEliminated}s bonusu za eliminację!`);
+      }
+    }
+
     clearBoardAndReplay();
     drawVoting.onMovePlayed(owner, events.includes('mate') || events.includes('stalemate') || engine.isGameOver);
+    takebackVoting.onMovePlayed();
+    if (engine.isGameOver) premoves.clearAll();
+    else premoves.pruneInvalid(engine.board, engine.eliminated);
 
     view.playTone(toneForMove(engine, move, events));
     if (events.includes('draw')) {
@@ -167,7 +288,7 @@ export function createGameController({
     render();
     persist();
     network.onMove(move, promoType, fromLocalUser);
-    maybeTriggerBot();
+    if (!flushQueuedPremove()) maybeTriggerBot();
   }
 
   function playLocalMove(move) {
@@ -180,7 +301,7 @@ export function createGameController({
   }
 
   function onBotResult(result) {
-    const move = !paused && !engine.isGameOver && result?.move
+    const move = !paused && !readyLobby.isWaiting() && !engine.isGameOver && result?.move
       ? findMove(result.move.from, result.move.to)
       : null;
     if (move) executeMove(move, result.promo || 'Q');
@@ -190,30 +311,44 @@ export function createGameController({
   function maybeTriggerBot() {
     bot.cancel();
     const owner = engine.turn;
-    if (spectatorMode || paused || engine.isGameOver || !network.isHost() || engine.eliminated[owner] || seats[owner].kind !== 'ai') return;
+    if (
+      spectatorMode || paused || readyLobby.isWaiting() || engine.isGameOver
+      || !network.isHost() || engine.eliminated[owner] || seats[owner].kind !== 'ai'
+    ) {
+      return;
+    }
     bot.schedule(owner, AI_LEVELS[aiLevel]);
     renderStatus();
   }
 
   function finalizeElimination(owner, events, notify) {
     drawVoting.clear();
+    takebackVoting.clear();
+    const creditedBonus = !engine.isGameOver && clock.baseTimeSec > 0 && clock.elimBonusSec > 0
+      ? clock.awardEliminationBonus(engine.alivePlayers(), 1)
+      : [];
+    if (engine.isGameOver) premoves.clearAll();
+    else premoves.pruneInvalid(engine.board, engine.eliminated);
     clearBoardAndReplay();
     view.playTone(toneForElimination(events));
     notify?.(owner, events);
     const outcomeMsg = eliminationSystemMessage(engine, events);
     if (outcomeMsg) view.onSystemMessage?.(outcomeMsg);
+    if (creditedBonus.length > 0) {
+      view.onSystemMessage?.(`Pozostali gracze otrzymują +${clock.elimBonusSec}s bonusu za eliminację!`);
+    }
     if (!engine.isGameOver) autoRotate();
     else recordFinishedGame({ updateSeries: true });
     render();
     persist();
     network.broadcast();
-    maybeTriggerBot();
+    if (!flushQueuedPremove()) maybeTriggerBot();
   }
 
   function tick() {
     if (spectatorMode) return;
     const turn = engine.turn;
-    const active = !paused && !engine.isGameOver && !engine.eliminated[turn];
+    const active = !paused && !readyLobby.isWaiting() && !engine.isGameOver && !engine.eliminated[turn];
     const remaining = clock.tick(active ? turn : null);
     if (remaining === null) return;
     view.updateClock(turn, remaining, clock.baseTimeSec);
@@ -249,6 +384,8 @@ export function createGameController({
       bot.cancel();
       promotion.close();
       engine.declareDraw('agreement', clock.snapshot());
+      premoves.clearAll();
+      takebackVoting.clear();
       replay.resetLive();
       view.playTone('draw');
       view.onSystemMessage?.(DRAW_MESSAGES.agreement);
@@ -267,6 +404,92 @@ export function createGameController({
     return voteDraw(findPeerSeat(peerId), action);
   }
 
+  function performUndo({ stepOverBots = false } = {}) {
+    if (engine.snapshots.length === 0) return false;
+    bot.cancel();
+    promotion.close();
+    let meta = engine.undo();
+    if (stepOverBots && seats.some((seat) => seat.kind === 'human')) {
+      while (engine.snapshots.length > 0 && seats[engine.turn].kind === 'ai') meta = engine.undo();
+    }
+    if (Array.isArray(meta?.clocksMs)) clock.restore(meta);
+    if (!engine.isGameOver) gameRecorded = false;
+    drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    replay.resetLive();
+    board.clearSelection();
+    board.clearAnnotations({ cancelDrawing: false });
+    autoRotate();
+    render();
+    persist();
+    network.broadcast();
+    maybeTriggerBot();
+    return true;
+  }
+
+  function voteTakeback(seatId, action = 'toggle') {
+    if (spectatorMode || !network.isHost()) return false;
+    const wasVoted = takebackVoting.hasVoted(seatId);
+    const { changed, accepted } = takebackVoting.vote(seatId, action, () => {
+      view.onSystemMessage?.('Cofnięto ruch za zgodą graczy.');
+      performUndo({ stepOverBots: true });
+    });
+    if (changed && !accepted) {
+      render();
+      persist();
+      network.broadcast();
+    }
+    if (action === 'decline' || (action === 'toggle' && wasVoted)) return changed;
+    return accepted;
+  }
+
+  function handleTakebackPeer(peerId, action = 'toggle') {
+    return voteTakeback(findSeatedPeer(peerId), action);
+  }
+
+  function setReadyLobbyEnabled(enabled) {
+    if (spectatorMode || !network.isHost()) return false;
+    if (!readyLobby.setEnabled(enabled)) return false;
+    render();
+    persist();
+    network.broadcast();
+    if (!readyLobby.isWaiting()) maybeTriggerBot();
+    return true;
+  }
+
+  function toggleReady(seatId) {
+    if (spectatorMode || !network.isHost()) return false;
+    const { changed, allReady } = readyLobby.toggleReady(seatId);
+    if (!changed) return false;
+    if (allReady) {
+      clock.resetTick();
+      view.playTone('move');
+    }
+    render();
+    persist();
+    network.broadcast();
+    if (allReady) maybeTriggerBot();
+    return true;
+  }
+
+  function toggleReadyLocal(seatId = null) {
+    const target = seatId ?? getLocalSeatedSlot();
+    return target >= 0 ? toggleReady(target) : false;
+  }
+
+  function handleReadyPeer(peerId) {
+    return toggleReady(findSeatedPeer(peerId));
+  }
+
+  function onSeatChanged(seatId = null) {
+    drawVoting.clear();
+    takebackVoting.clear();
+    readyLobby.onSeatChanged(seatId);
+    if (seatId === 0 || seatId === 1 || seatId === 2) premoves.clear(seatId);
+    else premoves.clearAll();
+  }
+
   function reset() {
     if (!network.isHost()) return;
     if (spectatorMode) {
@@ -278,6 +501,9 @@ export function createGameController({
     engine.reset();
     clock.reset(timeControl);
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: true });
     series.reset();
     gameRecorded = false;
     paused = false;
@@ -308,6 +534,9 @@ export function createGameController({
     engine.reset();
     clock.reset(timeControl);
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: true });
     paused = false;
     clearBoardAndReplay();
     const rot = computeRematchViewRotation(seats, network.status());
@@ -322,28 +551,17 @@ export function createGameController({
 
   function undo() {
     if (spectatorMode || !network.isHost() || engine.snapshots.length === 0) return;
-    bot.cancel();
-    promotion.close();
-    let meta = engine.undo();
-    if (!network.status().online && seats.some((seat) => seat.kind === 'human')) {
-      while (engine.snapshots.length > 0 && seats[engine.turn].kind === 'ai') meta = engine.undo();
+    if (network.status().online) {
+      const mySeat = findSeatedPeer(network.status().selfId);
+      if (mySeat >= 0) voteTakeback(mySeat, 'toggle');
+      return;
     }
-    if (Array.isArray(meta?.clocksMs)) clock.restore(meta);
-    if (!engine.isGameOver) gameRecorded = false;
-    drawVoting.clear();
-    replay.resetLive();
-    board.clearSelection();
-    board.clearAnnotations({ cancelDrawing: false });
-    autoRotate();
-    render();
-    persist();
-    network.broadcast();
-    maybeTriggerBot();
+    performUndo({ stepOverBots: true });
   }
 
   function toggleSeat(id, nick) {
     seats[id] = seats[id].kind === 'ai' ? humanSeat('local', nick) : botSeat();
-    drawVoting.clear();
+    onSeatChanged(id);
     bot.cancel();
     render();
     persist();
@@ -352,8 +570,9 @@ export function createGameController({
 
   function changeTimeControl(value) {
     if (!network.isHost()) return;
-    timeControl = value;
-    clock.reset(value);
+    timeControl = formatTimeControlValue(parseTimeControl(value));
+    clock.reset(timeControl);
+    view.syncControls(aiLevel, timeControl, engine.variant);
     renderStatus();
     persist();
     network.broadcast();
@@ -374,7 +593,9 @@ export function createGameController({
     renderStatus();
     persist();
     network.broadcast();
-    if (!paused) maybeTriggerBot();
+    if (!paused) {
+      if (!flushQueuedPremove()) maybeTriggerBot();
+    }
   }
 
   function changeVariant(variant) {
@@ -385,6 +606,9 @@ export function createGameController({
     engine.reset(variant);
     clock.reset(timeControl);
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: true });
     gameRecorded = false;
     paused = false;
     clearBoardAndReplay();
@@ -411,6 +635,9 @@ export function createGameController({
     gameRecorded = true;
     paused = false;
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: false });
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant);
     view.onSystemMessage?.(`Otwarto powtórkę partii (${engine.history.length} ruchów, wariant: ${VARIANT_LABELS[engine.variant]}).`);
@@ -434,6 +661,9 @@ export function createGameController({
     gameRecorded = true;
     paused = false;
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: false });
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant);
     view.onSystemMessage?.(`Otwarto partię z archiwum (${engine.history.length} ruchów, wariant: ${VARIANT_LABELS[engine.variant]}).`);
@@ -449,6 +679,9 @@ export function createGameController({
     seats = localSeats('Gracz');
     clock.reset(timeControl);
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: false });
     paused = false;
     clearBoardAndReplay();
     board.rotate(0);
@@ -470,11 +703,14 @@ export function createGameController({
     if (typeof data.aiLevel === 'number') aiLevel = data.aiLevel;
     paused = false;
     drawVoting.restore(data.drawVotes);
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.restore(data.readyLobby);
     if (data.series) series.restore(data.series);
     else series.reset();
     gameRecorded = engine.isGameOver;
     if (data.timeControl) {
-      timeControl = data.timeControl;
+      timeControl = formatTimeControlValue(parseTimeControl(data.timeControl));
       clock.setTimeControl(timeControl);
     }
     clock.restore(data);
@@ -511,6 +747,9 @@ export function createGameController({
     gameRecorded = engine.isGameOver;
     clock.reset(timeControl);
     drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: false });
     paused = false;
     clearBoardAndReplay();
     view.onSystemMessage?.(
@@ -532,6 +771,9 @@ export function createGameController({
   }
 
   function onLeaveRoom() {
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: false });
     persist();
   }
 
@@ -539,7 +781,7 @@ export function createGameController({
     return {
       ...clock.snapshot(),
       turn: engine.turn,
-      paused,
+      paused: paused || readyLobby.isWaiting(),
       gameOver: engine.isGameOver,
       sentAt: Date.now(),
     };
@@ -560,7 +802,10 @@ export function createGameController({
     return {
       state: engine.serializeFull(), seats, aiLevel, paused, timeControl,
       series: series.snapshot(),
-      drawVotes: drawVoting.snapshot(), ...clock.snapshot(),
+      drawVotes: drawVoting.snapshot(),
+      takeback: takebackVoting.snapshot(),
+      readyLobby: readyLobby.snapshot(),
+      ...clock.snapshot(),
     };
   }
 
@@ -573,6 +818,8 @@ export function createGameController({
     aiLevel = data.aiLevel;
     paused = !!data.paused;
     drawVoting.restore(data.drawVotes);
+    takebackVoting.restore(data.takeback);
+    readyLobby.restore(data.readyLobby);
     if (data.series) series.restore(data.series);
     if (!wasOver && engine.isGameOver) {
       recordFinishedGame({ updateSeries: false });
@@ -580,25 +827,31 @@ export function createGameController({
       gameRecorded = engine.isGameOver;
     }
     if (data.timeControl) {
-      timeControl = data.timeControl;
+      timeControl = formatTimeControlValue(parseTimeControl(data.timeControl));
       clock.setTimeControl(timeControl);
     }
     clock.restore(data);
+    if (engine.isGameOver || engine.history.length === 0) premoves.clearAll();
+    else premoves.pruneInvalid(engine.board, engine.eliminated);
     replay.resetLive();
     board.clearSelection();
     view.syncControls(aiLevel, timeControl, engine.variant);
     const mySeat = seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === network.status().selfId);
     if (mySeat >= 0) board.rotate(PLAYERS[mySeat].rotView);
     render();
+    flushQueuedPremove();
   }
 
   return {
     get seats() { return seats; },
     set seats(value) { seats = value; },
     get turn() { return engine.turn; },
+    get timeControl() { return timeControl; },
     isSpectator: () => spectatorMode,
     getActionableSeat,
     clearDrawVotes: drawVoting.clear,
+    clearTakebackVotes: takebackVoting.clear,
+    onSeatChanged,
     isReplaying: replay.isReplaying,
     getDisplayState: replay.getDisplayState,
     getReplayFrame,
@@ -607,8 +860,12 @@ export function createGameController({
     exportFen, exportPgn, importNotation,
     buildShareReplayUrl, loadReplayLink, openArchivedGame, exitSpectatorMode, changeVariant,
     onLeaveRoom,
-    canMove, playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,
-    tick, resign, resignLocal, resignPeer, voteDraw, handleDrawPeer,
+    canMove, canPremove, queuePremove, cancelPremoves, getVisiblePremoves,
+    playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,
+    tick, resign, resignLocal, resignPeer,
+    voteDraw, handleDrawPeer,
+    voteTakeback, handleTakebackPeer,
+    setReadyLobbyEnabled, toggleReady, toggleReadyLocal, handleReadyPeer,
     getClockSyncPayload, applyClockSync,
     reset, resetSeries, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
   };
