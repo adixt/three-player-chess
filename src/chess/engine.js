@@ -1,5 +1,36 @@
+import { findKing, isInCheck, isSquareAttackedBy, isSquareAttackedByAnyOpponent } from './attacks.js';
+import {
+  alivePlayers,
+  computePositionKey,
+  detectAutomaticDrawReason,
+  fiftyMoveLimit,
+  isInsufficientMaterial,
+} from './draw-rules.js';
 import { generatePseudoMoves } from './piece-moves.js';
-import { decodeBoard, encodeBoard, fromId, sqId, yaltaLabel } from './squares.js';
+import { encodeBoard, fromId, sqId, yaltaLabel } from './squares.js';
+import {
+  applySnapshot,
+  captureReplayFrame,
+  createReplayView,
+  createSnapshot,
+  deserializeEngineState,
+  serializeEngineState,
+} from './state-snapshot.js';
+import { advanceTurn, resolveAfterElimination } from './turn-resolution.js';
+
+function formatMoveNotation(mv, movingType, fromLabel, toLabel, promoType, events, drawReason, inCheck) {
+  const pieceCode = movingType === 'P' ? '' : movingType;
+  let notation = mv.castle
+    ? mv.castle === 'K'
+      ? 'O-O'
+      : 'O-O-O'
+    : `${pieceCode}${fromLabel}${mv.isCapture ? 'x' : '-'}${toLabel}`;
+  if (mv.isPromo) notation += `=${promoType}`;
+  if (events.includes('mate')) notation += '#';
+  else if (drawReason !== null) notation += ' ½';
+  else if (inCheck) notation += '+';
+  return notation;
+}
 
 export class Chess3Engine {
   constructor(graph) {
@@ -37,83 +68,20 @@ export class Chess3Engine {
     this.timeline = [this.captureFrame()];
   }
 
-  captureFrame() {
-    return {
-      b: encodeBoard(this.board),
-      turn: this.turn,
-      eliminated: [...this.eliminated],
-      winner: this.winner,
-      drawReason: this.drawReason,
-      checks: [this.isInCheck(0), this.isInCheck(1), this.isInCheck(2)],
-      lastMove: this.lastMove ? { ...this.lastMove } : null,
-      captured: this.captured.map((list) => list.map((x) => ({ ...x }))),
-    };
-  }
-
-  getReplayState(ply) {
-    const idx = Math.max(0, Math.min(ply, this.timeline.length - 1));
-    const frame = this.timeline[idx];
-    const board = decodeBoard(frame.b);
-    return {
-      board,
-      turn: frame.turn,
-      eliminated: [...frame.eliminated],
-      winner: frame.winner,
-      drawReason: frame.drawReason,
-      lastMove: frame.lastMove ? { ...frame.lastMove } : null,
-      captured: frame.captured.map((list) => list.map((x) => ({ ...x }))),
-      get isGameOver() {
-        return this.winner !== null || this.drawReason !== null;
-      },
-      isInCheck: (p) => !!frame.checks[p],
-      findKing: (owner) => board.findIndex((c) => c && c.owner === owner && c.type === 'K'),
-    };
-  }
-
-  syncTimelineStart() {
-    if (this.history.length === 0 && this.timeline.length === 1 && this.timeline[0].b !== encodeBoard(this.board)) {
-      this.timeline = [this.captureFrame()];
-    }
-  }
-
   get isGameOver() {
     return this.winner !== null || this.drawReason !== null;
   }
 
   alivePlayers() {
-    return [0, 1, 2].filter((p) => !this.eliminated[p]);
+    return alivePlayers(this.eliminated);
   }
 
   fiftyMoveLimit() {
-    return 50 * this.alivePlayers().length;
+    return fiftyMoveLimit(this.eliminated);
   }
 
   positionKey() {
-    let boardKey = '';
-    for (let i = 0; i < 96; i++) {
-      const piece = this.board[i];
-      boardKey += piece ? `${piece.owner}${piece.type}` : '.';
-    }
-    const elimKey = this.eliminated.map((e) => (e ? '1' : '0')).join('');
-    const castleKey = this.castling.map((c) => `${c.K ? 'K' : ''}${c.Q ? 'Q' : ''}`).join(',');
-    const epParts = [];
-    for (let p = 0; p < 3; p++) {
-      const ep = this.epTargets[p];
-      if (!ep || this.eliminated[p]) continue;
-      let canCapture = false;
-      for (let opp = 0; opp < 3; opp++) {
-        if (opp === p || this.eliminated[opp]) continue;
-        if (this.graph.pawnAttackedBy[opp][ep.sq].some((from) => {
-          const piece = this.board[from];
-          return piece && piece.owner === opp && piece.type === 'P';
-        })) {
-          canCapture = true;
-          break;
-        }
-      }
-      if (canCapture) epParts.push(`${p}:${ep.sq}`);
-    }
-    return `${boardKey}|${this.turn}|${elimKey}|${castleKey}|${epParts.join(',')}`;
+    return computePositionKey(this);
   }
 
   recordPosition() {
@@ -124,176 +92,54 @@ export class Chess3Engine {
   }
 
   isInsufficientMaterial() {
-    const minors = [];
-    for (let id = 0; id < 96; id++) {
-      const piece = this.board[id];
-      if (!piece || piece.type === 'K') continue;
-      if (piece.type === 'P' || piece.type === 'R' || piece.type === 'Q') return false;
-      minors.push({ type: piece.type, id });
+    return isInsufficientMaterial(this.board, this.eliminated);
+  }
+
+  captureFrame() {
+    return captureReplayFrame(this);
+  }
+
+  getReplayState(ply) {
+    const idx = Math.max(0, Math.min(ply, this.timeline.length - 1));
+    return createReplayView(this.timeline[idx]);
+  }
+
+  syncTimelineStart() {
+    if (this.history.length === 0 && this.timeline.length === 1 && this.timeline[0].b !== encodeBoard(this.board)) {
+      this.timeline = [this.captureFrame()];
     }
-    if (minors.length === 0) return true;
-    if (this.alivePlayers().length !== 2) return false;
-    if (minors.length === 1) return true;
-    if (minors.every((m) => m.type === 'B')) {
-      const first = fromId(minors[0].id);
-      const color = (first.f + first.r) % 2;
-      if (minors.every((m) => {
-        const sq = fromId(m.id);
-        return (sq.f + sq.r) % 2 === color;
-      })) {
-        return true;
-      }
-    }
-    return false;
   }
 
   cloneState(extraMeta = null) {
-    return {
-      board: this.board.map((c) => (c ? { type: c.type, owner: c.owner } : null)),
-      turn: this.turn,
-      eliminated: [...this.eliminated],
-      winner: this.winner,
-      drawReason: this.drawReason,
-      castling: this.castling.map((c) => ({ K: c.K, Q: c.Q })),
-      epTargets: this.epTargets.map((e) => (e ? { ...e } : null)),
-      captured: this.captured.map((list) => list.map((x) => ({ ...x }))),
-      lastMove: this.lastMove ? { ...this.lastMove } : null,
-      halfmoveClock: this.halfmoveClock,
-      positionCounts: { ...this.positionCounts },
-      historyLen: this.history.length,
-      meta: extraMeta,
-    };
+    return createSnapshot(this, extraMeta);
   }
 
   restoreState(snap) {
-    this.board = snap.board.map((c) => (c ? { type: c.type, owner: c.owner } : null));
-    this.turn = snap.turn;
-    this.eliminated = [...snap.eliminated];
-    this.winner = snap.winner;
-    this.drawReason = snap.drawReason ?? null;
-    this.castling = snap.castling.map((c) => ({ K: c.K, Q: c.Q }));
-    this.epTargets = snap.epTargets.map((e) => (e ? { ...e } : null));
-    this.captured = snap.captured.map((list) => list.map((x) => ({ ...x })));
-    this.lastMove = snap.lastMove ? { ...snap.lastMove } : null;
-    this.halfmoveClock = snap.halfmoveClock ?? 0;
-    this.positionCounts = snap.positionCounts ? { ...snap.positionCounts } : {};
-    if (typeof snap.historyLen === 'number') {
-      this.history.length = snap.historyLen;
-      if (this.timeline.length > snap.historyLen + 1) {
-        this.timeline.length = snap.historyLen + 1;
-      }
-    }
+    applySnapshot(this, snap);
   }
 
   serializeFull() {
-    return {
-      board: this.board.map((c) => (c ? { type: c.type, owner: c.owner } : null)),
-      turn: this.turn,
-      eliminated: [...this.eliminated],
-      winner: this.winner,
-      drawReason: this.drawReason,
-      castling: this.castling.map((c) => ({ K: c.K, Q: c.Q })),
-      epTargets: this.epTargets.map((e) => (e ? { ...e } : null)),
-      captured: this.captured.map((list) => list.map((x) => ({ ...x }))),
-      lastMove: this.lastMove ? { ...this.lastMove } : null,
-      halfmoveClock: this.halfmoveClock,
-      positionCounts: { ...this.positionCounts },
-      initialFen: this.initialFen,
-      history: this.history.map((h) => ({ ...h })),
-      timeline: this.timeline.map((f) => ({
-        ...f,
-        eliminated: [...f.eliminated],
-        checks: [...f.checks],
-        lastMove: f.lastMove ? { ...f.lastMove } : null,
-        captured: f.captured.map((list) => list.map((x) => ({ ...x }))),
-      })),
-    };
+    return serializeEngineState(this);
   }
 
   loadFull(data) {
-    this.board = data.board.map((c) => (c ? { type: c.type, owner: c.owner } : null));
-    this.turn = data.turn;
-    this.eliminated = [...data.eliminated];
-    this.winner = data.winner;
-    this.drawReason = data.drawReason ?? null;
-    this.castling = data.castling.map((c) => ({ K: c.K, Q: c.Q }));
-    this.epTargets = data.epTargets.map((e) => (e ? { ...e } : null));
-    this.captured = (data.captured || [[], [], []]).map((l) => l.map((x) => ({ ...x })));
-    this.lastMove = data.lastMove ? { ...data.lastMove } : null;
-    this.halfmoveClock = data.halfmoveClock ?? 0;
-    this.positionCounts = data.positionCounts
-      ? { ...data.positionCounts }
-      : { [this.positionKey()]: 1 };
-    this.initialFen = data.initialFen ?? null;
-    this.history = (data.history || []).map((h) => ({ ...h }));
-    if (Array.isArray(data.timeline) && data.timeline.length === this.history.length + 1) {
-      this.timeline = data.timeline.map((f) => ({
-        ...f,
-        eliminated: [...f.eliminated],
-        checks: [...f.checks],
-        lastMove: f.lastMove ? { ...f.lastMove } : null,
-        captured: (f.captured || [[], [], []]).map((list) => list.map((x) => ({ ...x }))),
-      }));
-    } else {
-      this.timeline = [this.captureFrame()];
-    }
-    this.snapshots = [];
+    deserializeEngineState(this, data);
   }
 
   findKing(owner) {
-    for (let i = 0; i < 96; i++) {
-      const piece = this.board[i];
-      if (piece && piece.owner === owner && piece.type === 'K') return i;
-    }
-    return -1;
+    return findKing(this.board, owner);
   }
 
   isSquareAttackedBy(sq, attacker) {
-    if (this.eliminated[attacker]) return false;
-
-    for (const from of this.graph.pawnAttackedBy[attacker][sq]) {
-      const p = this.board[from];
-      if (p && p.owner === attacker && p.type === 'P') return true;
-    }
-    for (const from of this.graph.knightMoves[sq]) {
-      const p = this.board[from];
-      if (p && p.owner === attacker && p.type === 'N') return true;
-    }
-    for (const from of this.graph.kingMoves[sq]) {
-      const p = this.board[from];
-      if (p && p.owner === attacker && p.type === 'K') return true;
-    }
-    for (const ray of this.graph.orthoRays[sq]) {
-      for (const from of ray) {
-        const p = this.board[from];
-        if (!p) continue;
-        if (p.owner === attacker && (p.type === 'R' || p.type === 'Q')) return true;
-        break;
-      }
-    }
-    for (const ray of this.graph.diagRays[sq]) {
-      for (const from of ray) {
-        const p = this.board[from];
-        if (!p) continue;
-        if (p.owner === attacker && (p.type === 'B' || p.type === 'Q')) return true;
-        break;
-      }
-    }
-    return false;
+    return isSquareAttackedBy(this.board, this.graph, this.eliminated, sq, attacker);
   }
 
   isSquareAttackedByAnyOpponent(sq, owner) {
-    for (let opp = 0; opp < 3; opp++) {
-      if (opp !== owner && this.isSquareAttackedBy(sq, opp)) return true;
-    }
-    return false;
+    return isSquareAttackedByAnyOpponent(this.board, this.graph, this.eliminated, sq, owner);
   }
 
   isInCheck(owner) {
-    if (this.eliminated[owner]) return false;
-    const kingSq = this.findKing(owner);
-    if (kingSq === -1) return false;
-    return this.isSquareAttackedByAnyOpponent(kingSq, owner);
+    return isInCheck(this.board, this.graph, this.eliminated, owner);
   }
 
   generatePseudoMoves(from) {
@@ -372,23 +218,16 @@ export class Chess3Engine {
       this.captured[owner].push({ type: captured.type, fromOwner: captured.owner });
     }
 
-    this.board[mv.to] = {
-      owner,
-      type: mv.isPromo ? promoType : moving.type,
-    };
+    this.board[mv.to] = { owner, type: mv.isPromo ? promoType : moving.type };
     this.board[mv.from] = null;
 
-    if (mv.isEp) {
-      this.board[mv.epPawnSq] = null;
-    }
+    if (mv.isEp) this.board[mv.epPawnSq] = null;
     if (mv.castle) {
       this.board[mv.rookTo] = this.board[mv.rookFrom];
       this.board[mv.rookFrom] = null;
     }
 
-    this.epTargets[owner] = mv.isDouble
-      ? { sq: mv.epSq, pawnSq: mv.to, owner }
-      : null;
+    this.epTargets[owner] = mv.isDouble ? { sq: mv.epSq, pawnSq: mv.to, owner } : null;
 
     if (moving.type === 'P' || captured) {
       this.halfmoveClock = 0;
@@ -398,7 +237,6 @@ export class Chess3Engine {
     }
   }
 
-  // Po szach-macie lub eliminacji wszystkie figury pokonanego całkowicie znikają
   eliminatePlayer(playerId) {
     if (this.eliminated[playerId]) return;
     this.eliminated[playerId] = true;
@@ -406,172 +244,26 @@ export class Chess3Engine {
     this.castling[playerId] = { K: false, Q: false };
     for (let i = 0; i < 96; i++) {
       const p = this.board[i];
-      if (p && p.owner === playerId) {
-        this.board[i] = null;
-      }
+      if (p && p.owner === playerId) this.board[i] = null;
     }
     this.halfmoveClock = 0;
     this.positionCounts = {};
   }
 
   checkAutomaticDraws(events, positionCount) {
-    if (this.isInsufficientMaterial()) {
-      this.drawReason = 'insufficient';
-      events.push('draw');
-    } else if (positionCount >= 3) {
-      this.drawReason = 'repetition';
-      events.push('draw');
-    } else if (this.halfmoveClock >= this.fiftyMoveLimit()) {
-      this.drawReason = 'fifty-move';
+    const reason = detectAutomaticDrawReason(this, positionCount);
+    if (reason) {
+      this.drawReason = reason;
       events.push('draw');
     }
   }
 
   advanceTurn(events) {
-    for (let tries = 0; tries < 3; tries++) {
-      let next = (this.turn + 1) % 3;
-      while (this.eliminated[next]) next = (next + 1) % 3;
-      this.turn = next;
-      this.epTargets[this.turn] = null;
-
-      const alive = this.alivePlayers();
-      if (alive.length === 1) {
-        this.winner = alive[0];
-        return;
-      }
-
-      if (!this.hasAnyLegalMove(this.turn)) {
-        const mated = this.isInCheck(this.turn);
-        if (mated) {
-          events.push('mate');
-          this.eliminatePlayer(this.turn);
-
-          const remaining = this.alivePlayers();
-          if (remaining.length === 1) {
-            this.winner = remaining[0];
-            return;
-          }
-          continue;
-        }
-
-        if (alive.length === 2) {
-          this.drawReason = 'stalemate';
-          events.push('stalemate', 'draw');
-          return;
-        }
-
-        events.push('stalemate');
-        this.eliminatePlayer(this.turn);
-        const remaining = this.alivePlayers();
-        if (remaining.length === 1) {
-          this.winner = remaining[0];
-          return;
-        }
-        continue;
-      }
-
-      if (events.includes('mate') || events.includes('stalemate')) {
-        let eliminatedAnother = false;
-        for (const other of alive) {
-          if (other === this.turn) continue;
-          if (this.isInCheck(other) && !this.hasAnyLegalMove(other)) {
-            events.push('mate');
-            this.eliminatePlayer(other);
-            eliminatedAnother = true;
-            const remaining = this.alivePlayers();
-            if (remaining.length === 1) {
-              this.winner = remaining[0];
-              return;
-            }
-          }
-        }
-        if (eliminatedAnother) continue;
-      }
-
-      const count = this.recordPosition();
-      this.checkAutomaticDraws(events, count);
-      return;
-    }
+    advanceTurn(this, events);
   }
 
   resolveAfterElimination(eliminatedId, events) {
-    let alive = this.alivePlayers();
-    if (alive.length === 1) {
-      this.winner = alive[0];
-      return;
-    }
-    if (alive.length === 0) return;
-
-    if (this.turn === eliminatedId || this.eliminated[this.turn]) {
-      let next = (this.turn + 1) % 3;
-      while (this.eliminated[next]) next = (next + 1) % 3;
-      this.turn = next;
-      this.epTargets[this.turn] = null;
-    }
-
-    for (let tries = 0; tries < 3; tries++) {
-      alive = this.alivePlayers();
-      if (alive.length === 1) {
-        this.winner = alive[0];
-        return;
-      }
-
-      if (!this.hasAnyLegalMove(this.turn)) {
-        if (this.isInCheck(this.turn)) {
-          events.push('mate');
-          this.eliminatePlayer(this.turn);
-          const remaining = this.alivePlayers();
-          if (remaining.length === 1) {
-            this.winner = remaining[0];
-            return;
-          }
-          let next = (this.turn + 1) % 3;
-          while (this.eliminated[next]) next = (next + 1) % 3;
-          this.turn = next;
-          this.epTargets[this.turn] = null;
-          continue;
-        }
-        if (alive.length === 2) {
-          this.drawReason = 'stalemate';
-          events.push('stalemate', 'draw');
-          return;
-        }
-        events.push('stalemate');
-        this.eliminatePlayer(this.turn);
-        let next = (this.turn + 1) % 3;
-        while (this.eliminated[next]) next = (next + 1) % 3;
-        this.turn = next;
-        this.epTargets[this.turn] = null;
-        continue;
-      }
-
-      let eliminatedAnother = false;
-      for (const other of alive) {
-        if (other === this.turn) continue;
-        if (this.isInCheck(other) && !this.hasAnyLegalMove(other)) {
-          events.push('mate');
-          this.eliminatePlayer(other);
-          eliminatedAnother = true;
-          const remaining = this.alivePlayers();
-          if (remaining.length === 1) {
-            this.winner = remaining[0];
-            return;
-          }
-        }
-      }
-      if (eliminatedAnother) continue;
-
-      if (alive.some((p) => this.isInCheck(p))) {
-        events.push('check');
-      }
-
-      this.recordPosition();
-      if (this.isInsufficientMaterial()) {
-        this.drawReason = 'insufficient';
-        events.push('draw');
-      }
-      return;
-    }
+    resolveAfterElimination(this, eliminatedId, events);
   }
 
   makeMove(mv, promoType = 'Q', extraMeta = null) {
@@ -579,9 +271,7 @@ export class Chess3Engine {
     this.syncTimelineStart();
     if (this.history.length === 0) {
       const startKey = this.positionKey();
-      if (!this.positionCounts[startKey]) {
-        this.positionCounts = { [startKey]: 1 };
-      }
+      if (!this.positionCounts[startKey]) this.positionCounts = { [startKey]: 1 };
     }
     this.snapshots.push(this.cloneState(extraMeta));
 
@@ -597,32 +287,23 @@ export class Chess3Engine {
 
     const events = [];
     this.advanceTurn(events);
-
-    const pieceCode = moving.type === 'P' ? '' : moving.type;
-    let notation = mv.castle
-      ? mv.castle === 'K'
-        ? 'O-O'
-        : 'O-O-O'
-      : `${pieceCode}${fromLabel}${mv.isCapture ? 'x' : '-'}${toLabel}`;
-    if (mv.isPromo) notation += `=${promoType}`;
-    if (events.includes('mate')) notation += '#';
-    else if (this.drawReason !== null) notation += ' ½';
-    else if (!this.isGameOver && this.isInCheck(this.turn)) notation += '+';
+    const inCheck = !this.isGameOver && this.isInCheck(this.turn);
+    const notation = formatMoveNotation(mv, moving.type, fromLabel, toLabel, promoType, events, this.drawReason, inCheck);
 
     this.history.push({ owner, notation, events });
     this.timeline.push(this.captureFrame());
     return events;
   }
 
-  eliminateOnTimeout(playerId, extraMeta = null) {
+  recordEliminationEvent(playerId, eventName, baseLabel, extraMeta = null) {
     if (this.eliminated[playerId] || this.isGameOver) return [];
     this.syncTimelineStart();
     this.snapshots.push(this.cloneState(extraMeta));
     this.eliminatePlayer(playerId);
-    const events = ['timeout'];
+    const events = [eventName];
     this.resolveAfterElimination(playerId, events);
 
-    let notation = 'czas (eliminacja)';
+    let notation = baseLabel;
     if (events.includes('mate')) notation += ' (#)';
     else if (events.includes('check')) notation += ' (+)';
     this.history.push({ owner: playerId, notation, events });
@@ -630,20 +311,12 @@ export class Chess3Engine {
     return events;
   }
 
-  resign(playerId, extraMeta = null) {
-    if (this.eliminated[playerId] || this.isGameOver) return [];
-    this.syncTimelineStart();
-    this.snapshots.push(this.cloneState(extraMeta));
-    this.eliminatePlayer(playerId);
-    const events = ['resign'];
-    this.resolveAfterElimination(playerId, events);
+  eliminateOnTimeout(playerId, extraMeta = null) {
+    return this.recordEliminationEvent(playerId, 'timeout', 'czas (eliminacja)', extraMeta);
+  }
 
-    let notation = 'poddanie';
-    if (events.includes('mate')) notation += ' (#)';
-    else if (events.includes('check')) notation += ' (+)';
-    this.history.push({ owner: playerId, notation, events });
-    this.timeline.push(this.captureFrame());
-    return events;
+  resign(playerId, extraMeta = null) {
+    return this.recordEliminationEvent(playerId, 'resign', 'poddanie', extraMeta);
   }
 
   declareDraw(reason = 'agreement', extraMeta = null) {

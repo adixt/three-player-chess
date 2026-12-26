@@ -1,13 +1,7 @@
+import { createArrowDefs, renderBoardAnnotations } from './board-annotations.js';
 import { buildGeometry, pointInQuad } from './board-geometry.js';
 import { PIECE_SVG } from './piece-icons.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const ARROW_COLORS = {
-  green: 'rgba(65, 198, 92, 0.84)',
-  red: 'rgba(235, 76, 70, 0.84)',
-  blue: 'rgba(66, 153, 240, 0.84)',
-  amber: 'rgba(242, 184, 58, 0.86)',
-};
+import { createSvgEl, polyPoints } from './svg-utils.js';
 
 export function createBoardGraphics(svg, viewButtons) {
   const geo = buildGeometry();
@@ -15,41 +9,13 @@ export function createBoardGraphics(svg, viewButtons) {
   let ghost = null;
   let rotatorGroup, overlayGroup, hintsGroup, piecesGroup, annotationGroup, labelsGroup, dragLayer;
 
-  function el(tag, attrs = {}) {
-    const node = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    return node;
-  }
-
-  function polyPoints(pts) {
-    return pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
-  }
-
   function initBoardSvg() {
     svg.innerHTML = '';
+    svg.appendChild(createArrowDefs());
 
-    // Definicje grotów strzałek taktycznych
-    const defs = el('defs');
-    for (const [key, color] of Object.entries(ARROW_COLORS)) {
-      const marker = el('marker', {
-        id: `arrow-${key}`,
-        viewBox: '0 0 10 10',
-        refX: '6.8',
-        refY: '5',
-        markerWidth: '4.6',
-        markerHeight: '4.6',
-        orient: 'auto-start-reverse',
-      });
-      marker.appendChild(el('path', { d: 'M 0 1.2 L 9 5 L 0 8.8 z', fill: color }));
-      defs.appendChild(marker);
-    }
-    svg.appendChild(defs);
-
-    rotatorGroup = el('g', { id: 'boardRotator' });
-
-    // Rama drewniana
+    rotatorGroup = createSvgEl('g', { id: 'boardRotator' });
     rotatorGroup.appendChild(
-      el('polygon', {
+      createSvgEl('polygon', {
         points: polyPoints(geo.frameHex),
         fill: '#4e3422',
         stroke: '#8a623f',
@@ -57,7 +23,7 @@ export function createBoardGraphics(svg, viewButtons) {
       })
     );
     rotatorGroup.appendChild(
-      el('polygon', {
+      createSvgEl('polygon', {
         points: polyPoints(geo.outerHex),
         fill: '#2e1d12',
         stroke: '#2a180d',
@@ -65,11 +31,10 @@ export function createBoardGraphics(svg, viewButtons) {
       })
     );
 
-    // 96 pól
-    const sqGroup = el('g');
+    const sqGroup = createSvgEl('g');
     for (const sq of geo.squares) {
       sqGroup.appendChild(
-        el('polygon', {
+        createSvgEl('polygon', {
           points: polyPoints(sq.poly),
           class: `square-poly ${sq.isLight ? 'light' : 'dark'}`,
           'data-sq': sq.id,
@@ -78,47 +43,34 @@ export function createBoardGraphics(svg, viewButtons) {
     }
     rotatorGroup.appendChild(sqGroup);
 
-    // Linie podziału sektorów i rozetka
     for (const seam of geo.seams) {
       rotatorGroup.appendChild(
-        el('line', {
-          x1: seam.a.x,
-          y1: seam.a.y,
-          x2: seam.b.x,
-          y2: seam.b.y,
-          class: 'sector-seam',
-        })
+        createSvgEl('line', { x1: seam.a.x, y1: seam.a.y, x2: seam.b.x, y2: seam.b.y, class: 'sector-seam' })
       );
     }
-    rotatorGroup.appendChild(el('circle', { cx: 0, cy: 0, r: 4.2, class: 'center-rosette' }));
+    rotatorGroup.appendChild(createSvgEl('circle', { cx: 0, cy: 0, r: 4.2, class: 'center-rosette' }));
 
-    overlayGroup = el('g');
-    hintsGroup = el('g');
-    piecesGroup = el('g');
-    annotationGroup = el('g', { class: 'annotation-layer' });
-    labelsGroup = el('g');
-    dragLayer = el('g', { class: 'drag-layer' });
-
-    rotatorGroup.appendChild(overlayGroup);
-    rotatorGroup.appendChild(hintsGroup);
-    rotatorGroup.appendChild(piecesGroup);
-    rotatorGroup.appendChild(annotationGroup);
-    rotatorGroup.appendChild(labelsGroup);
+    overlayGroup = createSvgEl('g');
+    hintsGroup = createSvgEl('g');
+    piecesGroup = createSvgEl('g');
+    annotationGroup = createSvgEl('g', { class: 'annotation-layer' });
+    labelsGroup = createSvgEl('g');
+    dragLayer = createSvgEl('g', { class: 'drag-layer' });
+    rotatorGroup.append(overlayGroup, hintsGroup, piecesGroup, annotationGroup, labelsGroup);
 
     for (const lbl of geo.edgeLabels) {
-      const g = el('g', {
+      const g = createSvgEl('g', {
         class: 'upright-item',
         'data-x': lbl.x.toFixed(2),
         'data-y': lbl.y.toFixed(2),
       });
-      const text = el('text', { class: 'coord-label' });
+      const text = createSvgEl('text', { class: 'coord-label' });
       text.textContent = lbl.text;
       g.appendChild(text);
       labelsGroup.appendChild(g);
     }
 
-    svg.appendChild(rotatorGroup);
-    svg.appendChild(dragLayer);
+    svg.append(rotatorGroup, dragLayer);
   }
 
   function applyRotation(deg) {
@@ -161,126 +113,71 @@ export function createBoardGraphics(svg, viewButtons) {
     return null;
   }
 
-  function renderAnnotations(annotations, arrowDrag) {
-    annotationGroup.innerHTML = '';
-    const list = arrowDrag ? [...annotations, { from: arrowDrag.fromSq, to: arrowDrag.toSq, color: arrowDrag.color, preview: true }] : annotations;
-
-    for (const ann of list) {
-      const stroke = ARROW_COLORS[ann.color] || ARROW_COLORS.green;
-      const p1 = geo.squares[ann.from].center;
-      if (ann.from === ann.to) {
-        annotationGroup.appendChild(
-          el('circle', {
-            cx: p1.x,
-            cy: p1.y,
-            r: 16,
-            fill: 'none',
-            stroke,
-            'stroke-width': 3.6,
-            opacity: ann.preview ? 0.65 : 0.95,
-          })
-        );
-      } else {
-        const p2 = geo.squares[ann.to].center;
-        const dx = p2.x - p1.x;
-        const dy = p2.y - p1.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const ux = dx / len;
-        const uy = dy / len;
-        const x1 = p1.x + ux * 8;
-        const y1 = p1.y + uy * 8;
-        const x2 = p2.x - ux * 9;
-        const y2 = p2.y - uy * 9;
-        annotationGroup.appendChild(
-          el('line', {
-            x1,
-            y1,
-            x2,
-            y2,
-            stroke,
-            'stroke-width': 6.2,
-            'stroke-linecap': 'round',
-            'marker-end': `url(#arrow-${ann.color})`,
-            opacity: ann.preview ? 0.65 : 0.95,
-          })
-        );
-      }
-    }
+  function addOverlay(id, className) {
+    overlayGroup.appendChild(
+      createSvgEl('polygon', { points: polyPoints(geo.squares[id].poly), class: `square-overlay ${className}` })
+    );
   }
 
-  function render({ engine, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag }) {
+  function renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState) {
     overlayGroup.innerHTML = '';
     hintsGroup.innerHTML = '';
-    piecesGroup.innerHTML = '';
 
     if (engine.lastMove) {
-      for (const id of [engine.lastMove.from, engine.lastMove.to]) {
-        overlayGroup.appendChild(
-          el('polygon', {
-            points: polyPoints(geo.squares[id].poly),
-            class: 'square-overlay overlay-last',
-          })
-        );
-      }
+      addOverlay(engine.lastMove.from, 'overlay-last');
+      addOverlay(engine.lastMove.to, 'overlay-last');
     }
 
     for (let p = 0; p < 3; p++) {
       if (!engine.eliminated[p] && engine.isInCheck(p)) {
         const kSq = engine.findKing(p);
-        if (kSq !== -1) {
-          overlayGroup.appendChild(
-            el('polygon', {
-              points: polyPoints(geo.squares[kSq].poly),
-              class: 'square-overlay overlay-check',
-            })
-          );
-        }
+        if (kSq !== -1) addOverlay(kSq, 'overlay-check');
       }
     }
 
-    if (selectedSq !== null) {
-      overlayGroup.appendChild(
-        el('polygon', {
-          points: polyPoints(geo.squares[selectedSq].poly),
-          class: 'square-overlay overlay-selected',
-        })
+    if (selectedSq === null) return;
+    addOverlay(selectedSq, 'overlay-selected');
+
+    for (const mv of legalMovesForSelected) {
+      if (dragState?.active && dragState.hoverSq === mv.to) {
+        addOverlay(mv.to, 'overlay-drag-target');
+      }
+      const { x, y } = geo.squares[mv.to].center;
+      hintsGroup.appendChild(
+        mv.isCapture
+          ? createSvgEl('circle', { cx: x, cy: y, r: 13.5, class: 'capture-ring' })
+          : createSvgEl('circle', { cx: x, cy: y, r: 5.5, class: 'move-dot' })
       );
-
-      for (const mv of legalMovesForSelected) {
-        if (dragState && dragState.active && dragState.hoverSq === mv.to) {
-          overlayGroup.appendChild(
-            el('polygon', {
-              points: polyPoints(geo.squares[mv.to].poly),
-              class: 'square-overlay overlay-drag-target',
-            })
-          );
-        }
-        const { x, y } = geo.squares[mv.to].center;
-        if (mv.isCapture) {
-          hintsGroup.appendChild(el('circle', { cx: x, cy: y, r: 13.5, class: 'capture-ring' }));
-        } else {
-          hintsGroup.appendChild(el('circle', { cx: x, cy: y, r: 5.5, class: 'move-dot' }));
-        }
-      }
     }
+  }
 
+  function renderPieces(engine, dragState) {
+    piecesGroup.innerHTML = '';
     for (let id = 0; id < 96; id++) {
       const piece = engine.board[id];
       if (!piece) continue;
       const { x, y } = geo.squares[id].center;
-      const isOrigin = dragState && dragState.active && dragState.fromSq === id;
-      const g = el('g', {
+      const isOrigin = dragState?.active && dragState.fromSq === id;
+      const g = createSvgEl('g', {
         class: `piece-group piece-p${piece.owner} upright-item${isOrigin ? ' dragging-origin' : ''}`,
         'data-x': x.toFixed(2),
         'data-y': y.toFixed(2),
         transform: `translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${-boardRotation})`,
       });
-      const scaleWrap = el('g', { transform: 'scale(0.95)' });
+      const scaleWrap = createSvgEl('g', { transform: 'scale(0.95)' });
       scaleWrap.innerHTML = PIECE_SVG[piece.type];
       g.appendChild(scaleWrap);
       piecesGroup.appendChild(g);
     }
+  }
 
+  function renderAnnotations(annotations, arrowDrag) {
+    renderBoardAnnotations(annotationGroup, geo.squares, annotations, arrowDrag);
+  }
+
+  function render({ engine, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag }) {
+    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState);
+    renderPieces(engine, dragState);
     renderAnnotations(annotations, arrowDrag);
   }
 
@@ -290,7 +187,7 @@ export function createBoardGraphics(svg, viewButtons) {
   }
 
   function beginGhost(piece, position) {
-    ghost = el('g', { class: `drag-ghost piece-p${piece.owner}` });
+    ghost = createSvgEl('g', { class: `drag-ghost piece-p${piece.owner}` });
     ghost.innerHTML = PIECE_SVG[piece.type];
     moveGhost(position);
     dragLayer.replaceChildren(ghost);

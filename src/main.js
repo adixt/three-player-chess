@@ -9,6 +9,7 @@ import { createBoardView } from './ui/board-view.js';
 import { createChatPanel } from './ui/chat-panel.js';
 import { createGamePanel } from './ui/game-panel.js';
 import { createGameSounds } from './ui/game-sounds.js';
+import { bindReplayShortcuts } from './ui/keyboard-shortcuts.js';
 import { createNotationDialog } from './ui/notation-dialog.js';
 import { createPromotionDialog } from './ui/promotion-dialog.js';
 import { createResumeDialog } from './ui/resume-dialog.js';
@@ -154,23 +155,11 @@ byId('copyFenBtn').addEventListener('click', () => copyNotation('fen3'));
 byId('copyPgnBtn').addEventListener('click', () => copyNotation('pgn3'));
 byId('importBtn').addEventListener('click', () => notationDialog.open(game.exportPgn()));
 
-document.addEventListener('keydown', (event) => {
-  const tag = event.target?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
-  if (promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen()) return;
-  if (event.key === 'ArrowLeft') {
-    event.preventDefault();
-    game.stepReplay(-1);
-  } else if (event.key === 'ArrowRight') {
-    event.preventDefault();
-    game.stepReplay(1);
-  } else if (event.key === 'Home') {
-    event.preventDefault();
-    game.setReplayPly(0);
-  } else if (event.key === 'End') {
-    event.preventDefault();
-    game.exitReplay();
-  }
+bindReplayShortcuts({
+  isBlocked: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen(),
+  onStep: (delta) => game.stepReplay(delta),
+  onStart: () => game.setReplayPly(0),
+  onEnd: () => game.exitReplay(),
 });
 
 const initialSaved = storage.load();
