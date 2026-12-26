@@ -1,0 +1,201 @@
+import { expect, test } from '@playwright/test';
+import { routeNostrRelay } from './nostr-relay.js';
+
+async function squareCenter(page, square) {
+  return page.locator(`[data-sq="${square}"]`).evaluate((polygon) => {
+    const points = Array.from(polygon.points);
+    const center = new DOMPoint(
+      points.reduce((sum, point) => sum + point.x, 0) / points.length,
+      points.reduce((sum, point) => sum + point.y, 0) / points.length,
+    );
+    const { x, y } = center.matrixTransform(polygon.getScreenCTM());
+    return { x, y };
+  });
+}
+
+async function clickSquare(page, square) {
+  const { x, y } = await squareCenter(page, square);
+  await page.mouse.click(x, y);
+}
+
+async function dragBetween(page, from, to, button = 'left') {
+  const start = await squareCenter(page, from);
+  const end = await squareCenter(page, to);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button });
+  await page.mouse.move(end.x, end.y, { steps: 8 });
+  await page.mouse.up({ button });
+}
+
+async function useHumanSeats(page) {
+  await page.locator('[data-toggle-kind="1"]').click();
+  await page.locator('[data-toggle-kind="2"]').click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.addStyleTag({ content: '#boardRotator { transition: none !important; }' });
+  await expect(page.locator('.square-poly')).toHaveCount(96);
+});
+
+test('local moves update the turn, history, automatic rotation and undo', async ({ page }) => {
+  await useHumanSeats(page);
+  await expect(page.locator('.piece-group')).toHaveCount(48);
+  await expect(page.locator('#undoBtn')).toBeDisabled();
+  await clickSquare(page, 12);
+  await expect(page.locator('.move-dot')).toHaveCount(2);
+  await clickSquare(page, 28);
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czarne');
+  await expect(page.locator('#moveHistory li')).toHaveText('1. B e2-e4');
+  await expect(page.locator('[data-rotate="240"]')).toHaveClass(/active/);
+
+  await page.locator('#undoBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('[data-rotate="0"]')).toHaveClass(/active/);
+  await clickSquare(page, 12);
+  await expect(page.locator('.move-dot')).toHaveCount(2);
+});
+
+test('manual rotation, tactical annotations and drag and drop work together', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await page.locator('[data-rotate="120"]').click();
+  await expect(page.locator('#boardRotator')).toHaveCSS('transform', /matrix\(-0.5,/);
+
+  await dragBetween(page, 8, 24, 'right');
+  await expect(page.locator('.annotation-layer line')).toHaveCount(1);
+  await dragBetween(page, 8, 24, 'right');
+  await expect(page.locator('.annotation-layer line')).toHaveCount(0);
+  await dragBetween(page, 8, 24);
+  await expect(page.locator('#moveHistory li')).toHaveText('1. B a2-a4');
+  await expect(page.locator('[data-rotate="120"]')).toHaveClass(/active/);
+
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('[data-rotate="0"]')).toHaveClass(/active/);
+});
+
+test('the AI responds from a Web Worker and undo returns to the human', async ({ page }) => {
+  await page.locator('[data-toggle-kind="2"]').click();
+  await page.locator('#aiLevelSlider').fill('1');
+  await expect(page.locator('#aiLevelLabel')).toContainText('Nowicjusz');
+  expect(page.workers()).toHaveLength(1);
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 20);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+  await page.locator('#undoBtn').click();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Białe');
+});
+
+test('the clock starts after the first move and pause prevents timeout', async ({ page }) => {
+  await page.clock.install();
+  await useHumanSeats(page);
+  await page.locator('#timeControlSelect').selectOption('180|2');
+  await expect(page.locator('[data-clock-id="1"]')).toHaveText('3:00');
+  await clickSquare(page, 12);
+  await clickSquare(page, 20);
+  await page.locator('#pauseBtn').click();
+  await page.clock.fastForward(181_000);
+  await expect(page.locator('#moveCount')).toHaveText('1 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Pauza');
+
+  await page.locator('#pauseBtn').click();
+  await page.clock.fastForward(181_000);
+  await expect(page.locator('#moveHistory li').last()).toContainText('czas (eliminacja)');
+  await expect(page.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+});
+
+test('local chat treats messages as text and saves the nickname', async ({ page }) => {
+  await page.locator('#nickInput').fill('Ada');
+  await page.locator('#nickInput').press('Tab');
+  await page.locator('[data-quick="Sojusz?"]').click();
+  await expect(page.locator('.chat-msg').last()).toHaveText('Ada:Sojusz?');
+  await page.locator('#chatInput').fill(' <b>Dobry ruch!</b> ');
+  await page.locator('#chatInput').press('Enter');
+  await expect(page.locator('.chat-msg').last()).toHaveText('Ada:<b>Dobry ruch!</b>');
+  await expect(page.locator('.chat-msg b')).toHaveCount(0);
+  await page.locator('#soundBtn').click();
+  await expect(page.locator('#soundBtn')).toHaveText('Dźwięk: Wył');
+  await page.reload();
+  await expect(page.locator('#nickInput')).toHaveValue('Ada');
+});
+
+test('a pawn can cancel promotion and then deliberately underpromote', async ({ page }) => {
+  await page.clock.install();
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  await page.locator('#timeControlSelect').selectOption('0|0');
+  const turns = [
+    [[1, 18], [33, 50], [75, 91]],
+    [[18, 1], [50, 33], [91, 28]],
+    [[1, 18], [33, 50], [28, 20]],
+    [[18, 1], [50, 33], [20, 11]],
+    [[3, 11], [33, 50], [74, 82]],
+    [[12, 28], [50, 33], [67, 74]],
+    [[28, 91], [33, 50], [76, 84]],
+    [[91, 83], [50, 33], [65, 80]],
+    [[83, 75], [33, 50], [68, 76]],
+  ];
+  for (const [from, to] of turns.flat()) {
+    await clickSquare(page, from);
+    await clickSquare(page, to);
+  }
+  await expect(page.locator('#moveCount')).toHaveText('27 ruchów');
+
+  await clickSquare(page, 75);
+  await clickSquare(page, 67);
+  const promotion = page.getByRole('dialog', { name: 'Wybierz figurę promocji' });
+  await expect(promotion).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(promotion).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('27 ruchów');
+
+  await clickSquare(page, 67);
+  await expect(promotion).toBeVisible();
+  await page.clock.runFor(250);
+  await promotion.getByRole('button', { name: 'Skoczek' }).press('Enter');
+  await expect(promotion).toBeHidden();
+  await expect(page.locator('#moveHistory li').last()).toContainText('e11-e12=N');
+});
+
+test('two browsers join by link, exchange moves and chat, then transfer hosting', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  if (!process.env.CHESS_PUBLIC_RELAYS) await routeNostrRelay(context);
+  const second = await context.newPage();
+  await page.locator('#createRoomBtn').click();
+  await expect(page.locator('#netPill')).toContainText('Online', { timeout: 15_000 });
+  const link = page.url();
+  expect(new URL(link).searchParams.get('room')).toMatch(/^SZACHY-/);
+  await second.goto(link);
+
+  await expect(page.locator('#netPill')).toContainText('2 os.', { timeout: 30_000 });
+  await expect(second.locator('#netPill')).toContainText('2 os.');
+  const firstIsHost = (await page.locator('#roomRoleTag').textContent()) === 'Jesteś Hostem';
+  const [host, guest] = firstIsHost ? [page, second] : [second, page];
+  await expect(guest.locator('#roomRoleTag')).toHaveText('Gość');
+  await expect(guest.locator('#resetBtn')).toBeDisabled();
+  await guest.locator('[data-take-seat="1"]').click();
+  await expect(guest.locator('[data-leave-seat="1"]')).toBeVisible();
+  await guest.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+
+  await clickSquare(host, 12);
+  await clickSquare(host, 20);
+  await expect(guest.locator('#moveHistory li')).toHaveText('1. B e2-e3');
+  await clickSquare(guest, 44);
+  await clickSquare(guest, 52);
+  await expect(host.locator('#moveHistory li').last()).toHaveText('2. Cz d7-d6');
+
+  await guest.locator('[data-quick="Dobry ruch!"]').click();
+  await expect(host.locator('.chat-msg').last()).toContainText('Dobry ruch!');
+  await host.locator('#leaveRoomBtn').click();
+  await expect(host.locator('#netPill')).toHaveText('Offline');
+  expect(new URL(host.url()).searchParams.has('room')).toBe(false);
+  await expect(guest.locator('#roomRoleTag')).toHaveText('Jesteś Hostem');
+  await expect(guest.locator('#resetBtn')).toBeEnabled();
+  await expect(guest.locator('#moveCount')).toHaveText('2 ruchów');
+});

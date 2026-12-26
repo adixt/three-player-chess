@@ -1,0 +1,11 @@
+@media (max-width: 1020px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .board-stage {
+    position: static;
+  }
+  .board-wrapper {
+    max-width: 580px;
+  }
+}

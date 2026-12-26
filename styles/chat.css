@@ -1,0 +1,58 @@
+/* Czat */
+.chat-messages {
+  height: 145px;
+  overflow-y: auto;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  margin-bottom: 7px;
+}
+
+.chat-msg {
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.chat-msg.system {
+  color: var(--muted);
+  font-style: italic;
+  font-size: 0.75rem;
+}
+
+.chat-author {
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.quick-chat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.chip {
+  background: #2b2722;
+  border: 1px solid #413b33;
+  color: #dcd4c7;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.chat-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}

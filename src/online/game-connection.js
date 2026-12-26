@@ -1,0 +1,134 @@
+import { PLAYERS } from '../chess/players.js';
+import { applySeatAction, humanSeat, localSeats, openSeat, releaseSeats } from '../game/seats.js';
+import { createRoomSession } from './room.js';
+
+export function createGameConnection({ connect, game, board, panel, chat, playTone }) {
+  const room = createRoomSession({
+    connect,
+    getNick: panel.getNick,
+    events: {
+      onInvalidCode: () => panel.notice('Podaj kod pokoju.'),
+      onConnecting() {
+        panel.notice('Łączenie z siecią WebRTC...');
+        game.renderStatus();
+      },
+      onJoin(code) {
+        game.seats = [humanSeat(room.status().selfId, panel.getNick()), openSeat(), openSeat()];
+        board.rotate(0);
+        panel.setRoomLink(code);
+        panel.notice(`Połączono z pokojem ${code}. Wyślij link znajomym!`);
+        chat.system(`Dołączyłeś do pokoju ${code}.`);
+        game.render();
+      },
+      onLeave(notify) {
+        game.seats = localSeats(panel.getNick());
+        panel.setRoomLink(null);
+        if (notify) {
+          panel.notice('Wrócono do trybu lokalnego.');
+          chat.system('Opuszczono pokój online.');
+        }
+        game.render();
+        game.maybeTriggerBot();
+      },
+      onError(error) {
+        panel.notice(`Błąd połączenia P2P: ${error.message || 'brak dostępu do sieci'}`);
+        game.renderStatus();
+      },
+      onHostChanged() {
+        chat.system('Przejąłeś rolę Hosta pokoju.');
+        broadcast();
+        game.maybeTriggerBot();
+      },
+      onPeerJoin(peerId) {
+        broadcast(peerId);
+        chat.system('Nowy gracz dołączył do pokoju.');
+        playTone('chat');
+        game.renderStatus();
+      },
+      onPeerDeparted: (peerId) => releaseSeats(game.seats, peerId),
+      onPeerLeave(nick) {
+        chat.system(`${nick} opuścił pokój.`);
+        broadcast();
+        game.render();
+      },
+      onHello(peerId, nick) {
+        updateSeatNick(peerId, nick);
+        game.renderStatus();
+      },
+      onSync: game.sync,
+      onMove(data, peerId) {
+        if (!room.isHost()) return;
+        const seat = game.seats[game.turn];
+        if (seat.kind !== 'human' || seat.peerId !== peerId) return;
+        const move = game.findMove(data.from, data.to);
+        if (move) game.executeMove(move, data.promoType || 'Q');
+        else broadcast(peerId);
+      },
+      onSeat(data, peerId) {
+        if (room.isHost()) changeSeat(data.seatId, data.action, peerId, data.nick || 'Gracz');
+      },
+      onChat(data) {
+        chat.add(data.author || 'Gracz', data.text || '', false, data.seatId);
+        playTone('chat');
+      },
+    },
+  });
+
+  function broadcast(targetPeer) {
+    if (room.status().online && room.isHost()) room.send('sync', game.serialize(), targetPeer);
+  }
+
+  function onMove({ from, to }, promoType, fromLocalUser) {
+    if (!room.status().online) return;
+    if (room.isHost()) broadcast();
+    else if (fromLocalUser) room.send('move', { from, to, promoType });
+  }
+
+  function changeSeat(seatId, action, peerId, nick) {
+    const { selfId, hostId } = room.status();
+    const taken = applySeatAction(game.seats, seatId, action, peerId, nick, hostId);
+    if (taken && peerId === selfId) board.rotate(PLAYERS[seatId].rotView);
+    broadcast();
+    game.render();
+    game.maybeTriggerBot();
+  }
+
+  function requestSeatChange(seatId, action) {
+    const { online, selfId } = room.status();
+    if (!online) return;
+    const nick = panel.getNick();
+    if (room.isHost()) changeSeat(seatId, action, selfId, nick);
+    else room.send('seat', { seatId, action, nick });
+  }
+
+  function updateSeatNick(peerId, nick) {
+    for (const seat of game.seats) {
+      if (seat.peerId === peerId) seat.nick = nick;
+    }
+  }
+
+  function changeNick(nick) {
+    const { online, selfId } = room.status();
+    if (!online) return;
+    room.send('hello', { nick });
+    updateSeatNick(selfId, nick);
+    broadcast();
+    game.renderStatus();
+  }
+
+  function sendChat(text) {
+    const clean = text.trim();
+    if (!clean) return;
+    const { online, selfId } = room.status();
+    const mySeat = game.seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === selfId);
+    const author = panel.getNick();
+    const seatId = mySeat >= 0 ? mySeat : null;
+    chat.add(author, clean, false, seatId);
+    if (online) room.send('chat', { author, text: clean, seatId });
+  }
+
+  return {
+    isHost: room.isHost, status: room.status, join: room.join, leave: room.leave,
+    broadcast, onMove, requestSeatChange, changeNick, sendChat,
+  };
+}

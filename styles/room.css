@@ -1,0 +1,43 @@
+/* Multiplayer P2P */
+.p2p-row {
+  margin-bottom: 8px;
+}
+
+.p2p-row:last-child {
+  margin-bottom: 0;
+}
+
+.p2p-row .text-input {
+  width: 100%;
+}
+
+.join-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.btn-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.room-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+}
+
+.p2p-notice {
+  font-size: 0.76rem;
+  color: #e6c483;
+  min-height: 0;
+  margin-top: 6px;
+}

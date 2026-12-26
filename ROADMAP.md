@@ -1,6 +1,6 @@
 # Roadmapa projektu: Szachy 3-osobowe (Yalta 96)
 
-Dokument podsumowuje obecny stan aplikacji (`index.html`, `style.css`, `app.js` / `szachy_3_osobowe.html`), identyfikuje braki techniczne i funkcjonalne oraz wyznacza plan rozwoju w kierunku wersji produkcyjnej na GitHub Pages.
+Dokument podsumowuje obecny stan aplikacji i wyznacza plan rozwoju wersji publikowanej na GitHub Pages. Logika gry, interfejs, bot i pokoje P2P są w osobnych modułach w katalogu `src/`.
 
 ---
 
@@ -10,10 +10,10 @@ Dokument podsumowuje obecny stan aplikacji (`index.html`, `style.css`, `app.js` 
 | :--- | :--- |
 | **Geometria i UI** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, ciemny motyw, responsywny layout. |
 | **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, eliminacja po szach-macie lub przekroczeniu czasu z całkowitym znikaniem pokonanego gracza. |
-| **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w tle w inline Web Workerze (z bezpiecznym fallbackiem), konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka, statystyki (głębokość, węzły, ocena). |
+| **Bot AI (Poziomy 1–8)** | Algorytm *Paranoid Alpha-Beta* wzorowany na poziomach Lichess, działający w Web Workerze z trybem awaryjnym w głównym wątku, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka. |
 | **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr + fallback MQTT) bez backendu, pokoje na link (`?room=KOD`), deterministyczny wybór i migracja Hosta, hybrydowy stolik (ludzie + boty + obserwatorzy), czat i szybkie przyciski dyplomacji. |
 | **Funkcje szachowe i UX** | 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10`) z alarmem `<30s` i dziesiątymi sekundy `<20s`, licznik zbitych figur (mini-ikony SVG) i przewagi materiałowej, obsługa **Drag & Drop** (mysz i dotyk), rysowanie strzałek i kółek taktycznych prawym przyciskiem myszy (4 kolory), dźwięki Web Audio API. |
-| **Publikacja** | Gotowa paczka 3 plików (`index.html`, `style.css`, `app.js`) bez narzędzi budowania, z favikoną SVG i metatagami Open Graph pod GitHub Pages. |
+| **Publikacja** | Vite buduje statyczną paczkę z favikoną SVG i metatagami Open Graph. GitHub Actions publikuje katalog `dist/` po testach jednostkowych, integracyjnych i end-to-end. |
 
 ---
 
@@ -54,7 +54,7 @@ Dokument podsumowuje obecny stan aplikacji (`index.html`, `style.css`, `app.js` 
 * [ ] **Wykrywanie remisów:** Niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji.
 * [ ] **Przyciski „Poddaj się” i „Remis”:** Pełna obsługa lokalna oraz głosowanie P2P w pokoju online.
 * [ ] **Przeliczanie szacha po eliminacji:** Weryfikacja odkrytych szachów/matów po zniknięciu figur gracza, który przegrał na czas lub się poddał.
-* [ ] **Wdrożenie na GitHub Pages:** Publikacja rozpakowanych 3 plików (`index.html`, `style.css`, `app.js`) na gałęzi `main` i weryfikacja działania P2P po HTTPS.
+* [x] **Automatyzacja publikacji na GitHub Pages** przez GitHub Actions po przejściu trzech poziomów testów.
 
 ### Etap 2 — `v1.1` Trwałość stanu, Rewanż i Analiza
 * [ ] **Auto-zapis w `localStorage`:** Automatyczne zapisywanie stanu partii po każdym ruchu i ekran „Wznów ostatnią grę” po odświeżeniu.
@@ -80,10 +80,9 @@ Dokument podsumowuje obecny stan aplikacji (`index.html`, `style.css`, `app.js` 
 
 ## 4. Checklista publikacji na GitHub Pages
 
-1. Utworzyć repozytorium na GitHubie (np. `szachy-3-osobowe`).
-2. Wrzucić do katalogu głównego pliki `index.html`, `style.css`, `app.js` oraz niniejszy `roadmap.md`.
-3. Włączyć **Settings → Pages → Source: Deploy from a branch (`main` / `/ (root)`)**.
-4. Przetestować na żywym adresie `https://<twoj-nick>.github.io/szachy-3-osobowe/`:
+1. Ustawić **GitHub Actions** jako źródło w **Settings → Pages**.
+2. Sprawdzić wynik workflow **Test and deploy GitHub Pages** po zmianie na `main`.
+3. Przetestować na [stronie produkcyjnej](https://adixt.github.io/three-player-chess/) poniższe scenariusze.
    * połączenie P2P między dwiema kartami/urządzeniami przez link `?room=...`,
    * rozgrywkę hybrydową (2 ludzi + 1 Bot AI),
    * promocję piona oraz zniknięcie pokonanego gracza po macie/czasie.

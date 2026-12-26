@@ -1,0 +1,42 @@
+/* Historia ruchów */
+.move-history {
+  list-style: none;
+  max-height: 185px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.move-history li {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--panel-dark);
+}
+
+.move-history .tag {
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.tag-p0 { color: #f6f3eb; }
+.tag-p1 { color: #a7b0be; }
+.tag-p2 { color: #f16a65; }
+
+.rules-note ul {
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.79rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.rules-note strong {
+  color: var(--text);
+}

@@ -1,0 +1,227 @@
+:root {
+  --bg: #161512;
+  --panel: #211f1c;
+  --panel-dark: #181613;
+  --panel-border: #35312c;
+  --text: #ece7df;
+  --muted: #9e9689;
+  --accent: #d4a359;
+  --danger: #d9534f;
+  --success: #5cb85c;
+  --sq-light: #edd6b0;
+  --sq-dark: #b58863;
+  --sq-selected: rgba(246, 214, 74, 0.72);
+  --sq-last: rgba(212, 163, 89, 0.42);
+  --sq-check: rgba(229, 57, 53, 0.72);
+  --sq-drag-target: rgba(114, 214, 114, 0.52);
+  --p0-color: #f6f3eb;
+  --p1-color: #2c2d30;
+  --p2-color: #c23632;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: radial-gradient(circle at top, #23201b 0%, var(--bg) 65%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.topbar {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 11px 15px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand h1 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.badge {
+  font-size: 0.74rem;
+  color: var(--accent);
+  background: rgba(212, 163, 89, 0.14);
+  border: 1px solid rgba(212, 163, 89, 0.35);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.net-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.net-pill.offline {
+  color: var(--muted);
+  background: rgba(158, 150, 137, 0.12);
+  border-color: rgba(158, 150, 137, 0.28);
+}
+
+.net-pill.connecting {
+  color: #f0c265;
+  background: rgba(240, 194, 101, 0.14);
+  border-color: rgba(240, 194, 101, 0.4);
+}
+
+.net-pill.online {
+  color: #8ee08e;
+  background: rgba(92, 184, 92, 0.16);
+  border-color: rgba(92, 184, 92, 0.45);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.select-input,
+.text-input {
+  background: var(--panel-dark);
+  color: var(--text);
+  border: 1px solid #454038;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 0.83rem;
+  outline: none;
+}
+
+.select-input:focus,
+.text-input:focus {
+  border-color: var(--accent);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.view-buttons {
+  display: inline-flex;
+  background: var(--panel-dark);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  gap: 2px;
+}
+
+.btn {
+  background: #2f2c27;
+  color: var(--text);
+  border: 1px solid #454038;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.btn:hover:not(:disabled) {
+  background: #3b3730;
+  border-color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-sm {
+  padding: 4px 8px;
+  font-size: 0.76rem;
+  border: none;
+  background: transparent;
+}
+
+.btn-sm.active {
+  background: var(--accent);
+  color: #1a1714;
+}
+
+.btn-xs {
+  padding: 3px 7px;
+  font-size: 0.72rem;
+  border-radius: 6px;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #1a1714;
+  border-color: var(--accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #e2b36a;
+}
+
+.btn-danger {
+  background: rgba(217, 83, 79, 0.18);
+  color: #ffb0ae;
+  border-color: rgba(217, 83, 79, 0.5);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(217, 83, 79, 0.34);
+  border-color: #ff7976;
+}
+
+.btn-paused {
+  background: rgba(240, 194, 101, 0.22);
+  border-color: #f0c265;
+  color: #ffe09e;
+}
+
+.full-width {
+  width: 100%;
+}
