@@ -3,6 +3,7 @@ import { pickOpeningMove } from './opening-book.js';
 import { computeZobristHash, createTranspositionTable, TT_EXACT, TT_LOWER, TT_UPPER } from './zobrist.js';
 
 export function evaluateFor(engine, me) {
+  if (me !== 0 && me !== 1 && me !== 2) return 0;
   if (engine.drawReason !== null) return 0;
   if (engine.winner !== null) {
     return engine.winner === me ? 50000 : -50000;
@@ -30,10 +31,16 @@ export function evaluateFor(engine, me) {
     } else if (piece.type === 'K') {
       v += p === piece.owner && r === 0 ? 18 : -16;
     }
-    scores[piece.owner] += v;
+    if (piece.owner === 0) scores[0] += v;
+    else if (piece.owner === 1) scores[1] += v;
+    else if (piece.owner === 2) scores[2] += v;
   }
 
-  if (engine.isInCheck(me)) scores[me] -= 38;
+  if (engine.isInCheck(me)) {
+    if (me === 0) scores[0] -= 38;
+    else if (me === 1) scores[1] -= 38;
+    else scores[2] -= 38;
+  }
 
   let bestOpp = -Infinity;
   let oppSum = 0;

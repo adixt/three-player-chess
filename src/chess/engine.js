@@ -230,7 +230,11 @@ export class Chess3Engine {
       this.board[mv.rookFrom] = null;
     }
 
-    this.epTargets[owner] = mv.isDouble ? { sq: mv.epSq, pawnSq: mv.to, owner } : null;
+    const epTarget = mv.isDouble ? { sq: mv.epSq, pawnSq: mv.to, owner } : null;
+    if (owner === 0) this.epTargets[0] = epTarget;
+    else if (owner === 1) this.epTargets[1] = epTarget;
+    else if (owner === 2) this.epTargets[2] = epTarget;
+    else return;
 
     if (moving.type === 'P' || captured) {
       this.halfmoveClock = 0;
@@ -241,10 +245,21 @@ export class Chess3Engine {
   }
 
   eliminatePlayer(playerId) {
+    if (playerId !== 0 && playerId !== 1 && playerId !== 2) return;
     if (this.eliminated[playerId]) return;
-    this.eliminated[playerId] = true;
-    this.epTargets[playerId] = null;
-    this.castling[playerId] = { K: false, Q: false };
+    if (playerId === 0) {
+      this.eliminated[0] = true;
+      this.epTargets[0] = null;
+      this.castling[0] = { K: false, Q: false };
+    } else if (playerId === 1) {
+      this.eliminated[1] = true;
+      this.epTargets[1] = null;
+      this.castling[1] = { K: false, Q: false };
+    } else {
+      this.eliminated[2] = true;
+      this.epTargets[2] = null;
+      this.castling[2] = { K: false, Q: false };
+    }
     const turnToObstacle = this.variant === 'dead-obstacles';
     for (let i = 0; i < 96; i++) {
       const p = this.board[i];

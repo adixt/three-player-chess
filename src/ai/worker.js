@@ -4,15 +4,15 @@ import { analyzeGameTimeline, analyzePosition, engineFromReplayFrame } from './a
 import { searchBestMove } from './search.js';
 
 const graph = buildMoveGraph();
-// Dedicated Web Workers always emit MessageEvent with origin === '' from their same-origin owner.
-const TRUSTED_ORIGINS = new Set(['', self.location.origin]);
 
 self.onmessage = (event) => {
-  if (!TRUSTED_ORIGINS.has(event.origin)) {
+  // Dedicated Web Workers always emit MessageEvent with origin === '' from their same-origin owner.
+  if (event.origin !== '' && event.origin !== self.location.origin) {
     return;
   }
 
   const { data } = event;
+  if (!data || typeof data !== 'object') return;
   if (data.type === 'analyzePosition') {
     const engine = engineFromReplayFrame(data.frame, graph);
     const result = analyzePosition(engine, data.cfg);
@@ -26,6 +26,7 @@ self.onmessage = (event) => {
   }
   const engine = new Chess3Engine(graph);
   engine.loadFull(data.state);
-  const result = searchBestMove(engine, data.owner, data.cfg);
+  const owner = data.owner === 0 || data.owner === 1 || data.owner === 2 ? data.owner : 0;
+  const result = searchBestMove(engine, owner, data.cfg);
   self.postMessage({ jobId: data.jobId, result });
 };

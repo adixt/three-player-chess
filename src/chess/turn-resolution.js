@@ -1,14 +1,18 @@
 import { alivePlayers, isInsufficientMaterial } from './draw-rules.js';
 
 export function nextAlivePlayer(eliminated, fromTurn) {
-  let next = (fromTurn + 1) % 3;
+  const safeTurn = fromTurn === 0 || fromTurn === 1 || fromTurn === 2 ? fromTurn : 0;
+  let next = (safeTurn + 1) % 3;
   while (eliminated[next]) next = (next + 1) % 3;
-  return next;
+  return next === 0 ? 0 : next === 1 ? 1 : 2;
 }
 
 function advanceTurnPointer(engine) {
-  engine.turn = nextAlivePlayer(engine.eliminated, engine.turn);
-  engine.epTargets[engine.turn] = null;
+  const nextTurn = nextAlivePlayer(engine.eliminated, engine.turn);
+  engine.turn = nextTurn;
+  if (nextTurn === 0) engine.epTargets[0] = null;
+  else if (nextTurn === 1) engine.epTargets[1] = null;
+  else engine.epTargets[2] = null;
 }
 
 function finishIfSingleSurvivor(engine) {
