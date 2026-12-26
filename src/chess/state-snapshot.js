@@ -1,5 +1,6 @@
 import { findKing } from './attacks.js';
 import { decodeBoard, encodeBoard } from './squares.js';
+import { isValidVariant } from './variants.js';
 
 function cloneCaptured(captured) {
   return (captured || [[], [], []]).map((list) => list.map((item) => ({ ...item })));
@@ -22,6 +23,7 @@ export function captureReplayFrame(engine) {
     eliminated: [...engine.eliminated],
     winner: engine.winner,
     drawReason: engine.drawReason,
+    variant: engine.variant || 'classic',
     checks: [engine.isInCheck(0), engine.isInCheck(1), engine.isInCheck(2)],
     lastMove: engine.lastMove ? { ...engine.lastMove } : null,
     captured: cloneCaptured(engine.captured),
@@ -36,6 +38,7 @@ export function createReplayView(frame) {
     eliminated: [...frame.eliminated],
     winner: frame.winner,
     drawReason: frame.drawReason,
+    variant: frame.variant || 'classic',
     lastMove: frame.lastMove ? { ...frame.lastMove } : null,
     captured: cloneCaptured(frame.captured),
     get isGameOver() {
@@ -53,6 +56,7 @@ export function createSnapshot(engine, extraMeta = null) {
     eliminated: [...engine.eliminated],
     winner: engine.winner,
     drawReason: engine.drawReason,
+    variant: engine.variant || 'classic',
     castling: engine.castling.map((c) => ({ K: c.K, Q: c.Q })),
     epTargets: engine.epTargets.map((e) => (e ? { ...e } : null)),
     captured: cloneCaptured(engine.captured),
@@ -70,6 +74,7 @@ export function applySnapshot(engine, snap) {
   engine.eliminated = [...snap.eliminated];
   engine.winner = snap.winner;
   engine.drawReason = snap.drawReason ?? null;
+  engine.variant = isValidVariant(snap.variant) ? snap.variant : 'classic';
   engine.castling = snap.castling.map((c) => ({ K: c.K, Q: c.Q }));
   engine.epTargets = snap.epTargets.map((e) => (e ? { ...e } : null));
   engine.captured = cloneCaptured(snap.captured);
@@ -91,6 +96,7 @@ export function serializeEngineState(engine) {
     eliminated: [...engine.eliminated],
     winner: engine.winner,
     drawReason: engine.drawReason,
+    variant: engine.variant || 'classic',
     castling: engine.castling.map((c) => ({ K: c.K, Q: c.Q })),
     epTargets: engine.epTargets.map((e) => (e ? { ...e } : null)),
     captured: cloneCaptured(engine.captured),
@@ -109,6 +115,7 @@ export function deserializeEngineState(engine, data) {
   engine.eliminated = [...data.eliminated];
   engine.winner = data.winner;
   engine.drawReason = data.drawReason ?? null;
+  engine.variant = isValidVariant(data.variant) ? data.variant : 'classic';
   engine.castling = data.castling.map((c) => ({ K: c.K, Q: c.Q }));
   engine.epTargets = data.epTargets.map((e) => (e ? { ...e } : null));
   engine.captured = cloneCaptured(data.captured);

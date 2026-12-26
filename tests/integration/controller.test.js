@@ -295,3 +295,31 @@ test('clock sync payload adjusts guest clock for latency, rejects stale turn and
   assert.equal(guest.game.applyClockSync({ ...payload, turn: 2, clocksMs: [1000, 1000, 1000], clockActive: true }, 0), false);
   assert.deepEqual(guest.game.getClockSyncPayload().clocksMs, [249900, 290000, 295000]);
 });
+
+test('changeVariant enforces timing and spectator replay mode is strictly read-only', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'Ada'), humanSeat('local', 'Jan'), humanSeat('local', 'Zofia')];
+  assert.equal(h.game.changeVariant('dead-obstacles'), true);
+  assert.equal(h.engine.variant, 'dead-obstacles');
+
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  assert.equal(h.game.changeVariant('sudden-death'), false);
+  assert.equal(h.engine.variant, 'dead-obstacles');
+
+  const url = new URL(h.game.buildShareReplayUrl('https://example.com/'));
+  const param = url.searchParams.get('replay');
+  const viewer = makeHarness();
+  const info = viewer.game.loadReplayLink(param);
+  assert.deepEqual(info, { moves: 1, variant: 'dead-obstacles' });
+  assert.equal(viewer.game.isSpectator(), true);
+  assert.equal(viewer.game.canMove(1), false);
+  assert.equal(viewer.game.resignLocal(), false);
+  assert.equal(viewer.game.changeVariant('classic'), false);
+
+  viewer.game.stepReplay(-1);
+  assert.equal(viewer.getStatus().replayPly, 0);
+  viewer.game.exitSpectatorMode();
+  assert.equal(viewer.game.isSpectator(), false);
+  assert.equal(viewer.engine.variant, 'classic');
+  assert.equal(viewer.engine.history.length, 0);
+});

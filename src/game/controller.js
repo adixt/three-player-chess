@@ -4,6 +4,8 @@ import { evaluateFor } from '../ai/search.js';
 import { Chess3Engine } from '../chess/engine.js';
 import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3 } from '../chess/notation.js';
 import { PLAYERS } from '../chess/players.js';
+import { buildReplayUrl, decodeReplayParam } from '../chess/replay-link.js';
+import { isValidVariant, VARIANT_LABELS } from '../chess/variants.js';
 import { adjustClocksForLatency } from '../online/p2p-sync.js';
 import { createChessClock } from './chess-clock.js';
 import { createDrawVoting } from './draw-voting.js';
@@ -25,6 +27,7 @@ export function createGameController({
   let aiLevel = 4;
   let paused = false;
   let timeControl = '300|3';
+  let spectatorMode = false;
 
   const replay = createReplayState(engine);
   const bot = botFactory({ engine, onResult: onBotResult });
@@ -49,7 +52,7 @@ export function createGameController({
   }
 
   function persist() {
-    if (!storage || !network.isHost()) return;
+    if (spectatorMode || !storage || !network.isHost()) return;
     if (engine.history.length === 0 && !engine.initialFen) {
       storage.clear();
       return;
@@ -62,7 +65,8 @@ export function createGameController({
     view.renderStatus({
       engine, displayState: replay.getDisplayState(), replayPly: replay.getPly(),
       seats, paused, aiLevel, aiThinking: bot.isThinking(),
-      drawVotes: drawVoting.snapshot(), actionSeat: getActionableSeat(),
+      spectatorMode, variant: engine.variant,
+      drawVotes: drawVoting.snapshot(), actionSeat: spectatorMode ? -1 : getActionableSeat(),
       baseTimeSec: clock.baseTimeSec, ...clock.snapshot(),
     });
   }
@@ -94,7 +98,7 @@ export function createGameController({
   }
 
   function canMove(owner) {
-    if (replay.isReplaying() || paused || engine.isGameOver || engine.eliminated[owner] || engine.turn !== owner) return false;
+    if (spectatorMode || replay.isReplaying() || paused || engine.isGameOver || engine.eliminated[owner] || engine.turn !== owner) return false;
     const room = network.status();
     return seats[owner].kind === 'human' && (!room.online || seats[owner].peerId === room.selfId);
   }
@@ -143,7 +147,7 @@ export function createGameController({
   function maybeTriggerBot() {
     bot.cancel();
     const owner = engine.turn;
-    if (paused || engine.isGameOver || !network.isHost() || engine.eliminated[owner] || seats[owner].kind !== 'ai') return;
+    if (spectatorMode || paused || engine.isGameOver || !network.isHost() || engine.eliminated[owner] || seats[owner].kind !== 'ai') return;
     bot.schedule(owner, AI_LEVELS[aiLevel]);
     renderStatus();
   }
@@ -163,6 +167,7 @@ export function createGameController({
   }
 
   function tick() {
+    if (spectatorMode) return;
     const turn = engine.turn;
     const active = !paused && !engine.isGameOver && !engine.eliminated[turn];
     const remaining = clock.tick(active ? turn : null);
@@ -176,7 +181,7 @@ export function createGameController({
   }
 
   function resign(playerId) {
-    if (!network.isHost() || playerId < 0 || engine.eliminated[playerId] || engine.isGameOver) return false;
+    if (spectatorMode || !network.isHost() || playerId < 0 || engine.eliminated[playerId] || engine.isGameOver) return false;
     bot.cancel();
     promotion.close();
     const events = engine.resign(playerId, clock.snapshot());
@@ -194,7 +199,7 @@ export function createGameController({
   }
 
   function voteDraw(seatId, action = 'toggle') {
-    if (!network.isHost()) return false;
+    if (spectatorMode || !network.isHost()) return false;
     const wasVoted = drawVoting.hasVoted(seatId);
     const { changed, accepted } = drawVoting.vote(seatId, action, () => {
       bot.cancel();
@@ -219,6 +224,10 @@ export function createGameController({
 
   function reset() {
     if (!network.isHost()) return;
+    if (spectatorMode) {
+      exitSpectatorMode();
+      return;
+    }
     bot.cancel();
     promotion.close();
     engine.reset();
@@ -234,7 +243,7 @@ export function createGameController({
   }
 
   function rematch() {
-    if (!network.isHost() || !engine.isGameOver) return false;
+    if (spectatorMode || !network.isHost() || !engine.isGameOver) return false;
     bot.cancel();
     promotion.close();
     seats = rotateSeats(seats);
@@ -254,7 +263,7 @@ export function createGameController({
   }
 
   function undo() {
-    if (!network.isHost() || engine.snapshots.length === 0) return;
+    if (spectatorMode || !network.isHost() || engine.snapshots.length === 0) return;
     bot.cancel();
     promotion.close();
     let meta = engine.undo();
@@ -309,10 +318,69 @@ export function createGameController({
     if (!paused) maybeTriggerBot();
   }
 
+  function changeVariant(variant) {
+    if (spectatorMode || !network.isHost() || !isValidVariant(variant)) return false;
+    if (engine.history.length > 0 && !engine.isGameOver) return false;
+    bot.cancel();
+    promotion.close();
+    engine.reset(variant);
+    clock.reset(timeControl);
+    drawVoting.clear();
+    paused = false;
+    clearBoardAndReplay();
+    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.onSystemMessage?.(`Ustawiono wariant zasad: ${VARIANT_LABELS[variant]}.`);
+    render();
+    persist();
+    network.broadcast();
+    maybeTriggerBot();
+    return true;
+  }
+
+  function buildShareReplayUrl(baseHref) {
+    const players = seats.map((seat, i) =>
+      seat.kind === 'ai' ? `Bot AI (poz. ${aiLevel})` : seat.nick || PLAYERS[i].name
+    );
+    return buildReplayUrl(baseHref, engine, { players });
+  }
+
+  function loadReplayLink(param) {
+    const decoded = decodeReplayParam(param, engine.graph);
+    bot.cancel();
+    promotion.close();
+    engine.loadFull(decoded.engine.serializeFull());
+    seats = decoded.players.map((nick) => humanSeat('spectator', nick));
+    spectatorMode = true;
+    paused = false;
+    drawVoting.clear();
+    clearBoardAndReplay();
+    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.onSystemMessage?.(`Otwarto powtórkę partii (${engine.history.length} ruchów, wariant: ${VARIANT_LABELS[engine.variant]}).`);
+    render();
+    return { moves: engine.history.length, variant: engine.variant };
+  }
+
+  function exitSpectatorMode() {
+    if (!spectatorMode) return;
+    spectatorMode = false;
+    engine.reset('classic');
+    seats = localSeats('Gracz');
+    clock.reset(timeControl);
+    drawVoting.clear();
+    paused = false;
+    clearBoardAndReplay();
+    board.rotate(0);
+    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.onExitSpectator?.();
+    render();
+    maybeTriggerBot();
+  }
+
   function restoreSaved(data) {
     if (!data?.state) return false;
     bot.cancel();
     promotion.close();
+    spectatorMode = false;
     engine.loadFull(data.state);
     if (Array.isArray(data.seats) && data.seats.length === 3) {
       seats = data.seats.map((seat) => (seat.kind === 'human' ? humanSeat('local', seat.nick || 'Gracz') : { ...seat }));
@@ -326,7 +394,7 @@ export function createGameController({
     }
     clock.restore(data);
     clearBoardAndReplay();
-    view.syncControls(aiLevel, timeControl);
+    view.syncControls(aiLevel, timeControl, engine.variant);
     board.rotate(seats[engine.turn]?.kind === 'human' ? PLAYERS[engine.turn].rotView : 0);
     view.onSystemMessage?.('Wznowiono ostatnią zapisaną partię.');
     render();
@@ -417,7 +485,7 @@ export function createGameController({
     clock.restore(data);
     replay.resetLive();
     board.clearSelection();
-    view.syncControls(aiLevel, timeControl);
+    view.syncControls(aiLevel, timeControl, engine.variant);
     const mySeat = seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === network.status().selfId);
     if (mySeat >= 0) board.rotate(PLAYERS[mySeat].rotView);
     render();
@@ -427,6 +495,7 @@ export function createGameController({
     get seats() { return seats; },
     set seats(value) { seats = value; },
     get turn() { return engine.turn; },
+    isSpectator: () => spectatorMode,
     getActionableSeat,
     clearDrawVotes: drawVoting.clear,
     isReplaying: replay.isReplaying,
@@ -434,6 +503,7 @@ export function createGameController({
     setReplayPly, stepReplay, exitReplay,
     restoreSaved, discardSaved: () => storage?.clear(),
     exportFen, exportPgn, importNotation,
+    buildShareReplayUrl, loadReplayLink, exitSpectatorMode, changeVariant,
     canMove, playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,
     tick, resign, resignLocal, resignPeer, voteDraw, handleDrawPeer,
     getClockSyncPayload, applyClockSync,

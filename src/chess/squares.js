@@ -34,6 +34,7 @@ const PIECE_ENCODE = [
   { P: 'P', N: 'N', B: 'B', R: 'R', Q: 'Q', K: 'K' },
   { P: 'p', N: 'n', B: 'b', R: 'r', Q: 'q', K: 'k' },
   { P: '1', N: '2', B: '3', R: '4', Q: '5', K: '6' },
+  { P: 'x', N: 'x', B: 'x', R: 'x', Q: 'x', K: 'x' },
 ];
 
 const PIECE_DECODE = new Map();
@@ -42,6 +43,7 @@ for (let owner = 0; owner < 3; owner++) {
     PIECE_DECODE.set(ch, { owner, type });
   }
 }
+PIECE_DECODE.set('x', { owner: 3, type: 'P' });
 
 export function encodeBoard(board) {
   let out = '';

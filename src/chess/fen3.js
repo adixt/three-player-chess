@@ -1,6 +1,7 @@
 import { Chess3Engine } from './engine.js';
 import { PLAYERS } from './players.js';
 import { fromId, labelToSqId, sqId, yaltaLabel } from './squares.js';
+import { DEAD_OWNER } from './variants.js';
 
 export const COLOR_CHARS = ['W', 'B', 'R'];
 export const CHAR_TO_OWNER = { W: 0, B: 1, R: 2 };
@@ -31,6 +32,13 @@ function parseBoardSection(boardStr) {
         if (ch >= '1' && ch <= '8') {
           f += Number(ch);
           i++;
+        } else if (ch === 'X' && row[i + 1] === 'P') {
+          if (f >= 8) {
+            throw new Error(`Zbyt wiele pól w rzędzie sektora ${COLOR_CHARS[p]} w FEN3.`);
+          }
+          board[sqId(p, f, r)] = { owner: DEAD_OWNER, type: 'P' };
+          f++;
+          i += 2;
         } else if (ch in CHAR_TO_OWNER) {
           const type = row[i + 1];
           if (!type || !PIECE_TYPES.has(type)) {
@@ -138,7 +146,7 @@ export function exportFEN3(engine) {
             row += String(empty);
             empty = 0;
           }
-          row += `${COLOR_CHARS[piece.owner]}${piece.type}`;
+          row += piece.owner === DEAD_OWNER ? 'XP' : `${COLOR_CHARS[piece.owner]}${piece.type}`;
         }
       }
       if (empty > 0) row += String(empty);

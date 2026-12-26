@@ -6,10 +6,10 @@ import { renderPlayerCards } from './player-cards.js';
 import { renderStatusBanner } from './status-banner.js';
 
 export function createGamePanel({
-  statusBanner, playersList, moveHistoryEl, moveCountEl,
+  statusBanner, spectatorBar, playersList, moveHistoryEl, moveCountEl,
   drawOfferBar, drawBtn, resignBtn, rematchBtn,
-  replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn,
-  undoBtn, resetBtn, timeControlSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
+  replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
+  undoBtn, resetBtn, timeControlSelect, variantSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
   onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw, onSelectPly,
 }) {
   function render(rawState) {
@@ -19,8 +19,12 @@ export function createGamePanel({
       replayPly: rawState.replayPly ?? null,
       drawVotes: rawState.drawVotes || [false, false, false],
       actionSeat: rawState.actionSeat ?? -1,
+      spectatorMode: !!rawState.spectatorMode,
     };
 
+    if (spectatorBar) {
+      spectatorBar.classList.toggle('hidden', !state.spectatorMode);
+    }
     renderStatusBanner(statusBanner, state);
     renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction });
     renderDrawAndGameActions(
@@ -34,15 +38,25 @@ export function createGamePanel({
       onSelectPly
     );
 
-    const allowHostControls = state.isHost;
+    const allowHostControls = state.isHost && !state.spectatorMode;
     undoBtn.disabled = !allowHostControls || state.engine.snapshots.length === 0;
-    resetBtn.disabled = !allowHostControls;
+    resetBtn.disabled = !state.isHost;
     timeControlSelect.disabled = !allowHostControls;
     aiLevelSlider.disabled = !allowHostControls;
     pauseBtn.disabled = !allowHostControls;
     pauseBtn.textContent = state.paused ? 'Wznów' : 'Pauza';
     pauseBtn.classList.toggle('btn-paused', state.paused);
     aiLevelLabel.textContent = AI_LEVELS[state.aiLevel].label;
+    if (variantSelect) {
+      variantSelect.value = state.engine.variant || 'classic';
+      variantSelect.disabled = !allowHostControls || (state.engine.history.length > 0 && !state.engine.isGameOver);
+    }
+    if (shareReplayBtn) {
+      shareReplayBtn.disabled = state.engine.history.length === 0 && !state.engine.initialFen;
+    }
+    if (state.spectatorMode && rematchBtn) {
+      rematchBtn.classList.add('hidden');
+    }
   }
 
   function updateClock(owner, ms, baseTimeSec) {

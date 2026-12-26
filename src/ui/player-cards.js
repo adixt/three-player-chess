@@ -9,7 +9,7 @@ const CAPTURE_SORT = { Q: 0, R: 1, B: 2, N: 3, P: 4 };
 export function materialTotals(board) {
   const materials = [0, 0, 0];
   for (const piece of board) {
-    if (piece) materials[piece.owner] += PIECE_WEIGHTS[piece.type] || 0;
+    if (piece && piece.owner < 3) materials[piece.owner] += PIECE_WEIGHTS[piece.type] || 0;
   }
   return materials;
 }

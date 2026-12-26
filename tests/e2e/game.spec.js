@@ -435,3 +435,59 @@ test('P2P connection displays active relay and measures live ping', async ({ pag
   await expect(page.locator('#pingBadge')).toContainText('ms', { timeout: 15_000 });
   await expect(second.locator('#pingBadge')).toContainText('ms', { timeout: 15_000 });
 });
+
+test('rule variants turn eliminated pieces into dead obstacles and lock mid-game', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#variantSelect').selectOption('dead-obstacles');
+  await expect(page.locator('#variantSelect')).toHaveValue('dead-obstacles');
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#variantSelect')).toBeDisabled();
+
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('.piece-group.piece-p1')).toHaveCount(0);
+  await expect(page.locator('.piece-group.piece-p3')).toHaveCount(16);
+
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#variantSelect')).toBeEnabled();
+  await page.locator('#variantSelect').selectOption('sudden-death');
+  await expect(page.locator('#variantSelect')).toHaveValue('sudden-death');
+});
+
+test('shared replay link opens read-only spectator mode and exits cleanly', async ({ page, context }) => {
+  await useHumanSeats(page);
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await clickSquare(page, 44);
+  await clickSquare(page, 52);
+
+  await page.locator('#shareReplayBtn').click();
+  const importDialog = page.getByRole('dialog', { name: 'Import / Eksport (FEN3 / PGN3)' });
+  let shareUrl = '';
+  if (await importDialog.isVisible()) {
+    shareUrl = await page.locator('#notationInput').inputValue();
+  } else {
+    shareUrl = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  }
+  expect(shareUrl).toContain('replay=');
+
+  const viewer = await context.newPage();
+  await viewer.goto(shareUrl);
+  await expect(viewer.locator('#spectatorBar')).toBeVisible();
+  await expect(viewer.locator('#netPill')).toHaveText('Powtórka (Obserwator)');
+  await expect(viewer.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(viewer.locator('#resignBtn')).toBeDisabled();
+
+  await viewer.keyboard.press('Home');
+  await expect(viewer.locator('#statusBanner')).toContainText('pozycja startowa');
+  await viewer.keyboard.press('ArrowRight');
+  await expect(viewer.locator('#statusBanner')).toContainText('ruch 1/2');
+  await viewer.keyboard.press('End');
+  await expect(viewer.locator('#statusBanner')).not.toHaveClass(/replay/);
+
+  await viewer.locator('#exitSpectatorBtn').click();
+  await expect(viewer.locator('#spectatorBar')).toBeHidden();
+  expect(new URL(viewer.url()).searchParams.has('replay')).toBe(false);
+  await expect(viewer.locator('#moveCount')).toHaveText('0 ruchów');
+});

@@ -2,6 +2,7 @@ import { Chess3Engine } from './engine.js';
 import { CHAR_TO_OWNER, COLOR_CHARS, loadFEN3 } from './fen3.js';
 import { PLAYERS } from './players.js';
 import { labelToSqId } from './squares.js';
+import { isValidVariant } from './variants.js';
 
 const RESULT_TOKENS = new Set(['*', '1-0-0', '0-1-0', '0-0-1', '1/2-1/2', '1/3-1/3-1/3']);
 
@@ -107,6 +108,9 @@ export function exportPGN3(engine, meta = {}) {
     `[Result "${result}"]`,
   ];
   if (engine.drawReason) headers.push(`[Termination "${engine.drawReason}"]`);
+  if (engine.variant && engine.variant !== 'classic') {
+    headers.push(`[RuleVariant "${engine.variant}"]`);
+  }
   if (engine.initialFen) {
     headers.push('[SetUp "1"]');
     headers.push(`[FEN3 "${engine.initialFen}"]`);
@@ -127,8 +131,12 @@ export function parsePGN3(text, graph) {
     .replace(/\{[^}]*\}/g, ' ')
     .trim();
 
-  const engine = new Chess3Engine(graph);
-  if (headers.FEN3) loadFEN3(engine, headers.FEN3);
+  const variant = isValidVariant(headers.RuleVariant) ? headers.RuleVariant : 'classic';
+  const engine = new Chess3Engine(graph, { variant });
+  if (headers.FEN3) {
+    loadFEN3(engine, headers.FEN3);
+    engine.variant = variant;
+  }
 
   if (!body) {
     if (!headers.FEN3) throw new Error('Brak ruchów w zapisie PGN3.');

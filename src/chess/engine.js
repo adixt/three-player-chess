@@ -17,6 +17,7 @@ import {
   serializeEngineState,
 } from './state-snapshot.js';
 import { advanceTurn, resolveAfterElimination } from './turn-resolution.js';
+import { DEAD_OWNER, isValidVariant } from './variants.js';
 
 function formatMoveNotation(mv, movingType, fromLabel, toLabel, promoType, events, drawReason, inCheck) {
   const pieceCode = movingType === 'P' ? '' : movingType;
@@ -33,12 +34,14 @@ function formatMoveNotation(mv, movingType, fromLabel, toLabel, promoType, event
 }
 
 export class Chess3Engine {
-  constructor(graph) {
+  constructor(graph, { variant = 'classic' } = {}) {
     this.graph = graph;
-    this.reset();
+    this.variant = isValidVariant(variant) ? variant : 'classic';
+    this.reset(this.variant);
   }
 
-  reset() {
+  reset(variant = this.variant) {
+    this.variant = isValidVariant(variant) ? variant : 'classic';
     this.board = new Array(96).fill(null);
     const backRank = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
     for (let p = 0; p < 3; p++) {
@@ -214,7 +217,7 @@ export class Chess3Engine {
       }
     }
 
-    if (captured && captured.owner !== owner && captured.type !== 'K') {
+    if (captured && captured.owner !== owner && captured.owner < 3 && captured.type !== 'K') {
       this.captured[owner].push({ type: captured.type, fromOwner: captured.owner });
     }
 
@@ -242,9 +245,12 @@ export class Chess3Engine {
     this.eliminated[playerId] = true;
     this.epTargets[playerId] = null;
     this.castling[playerId] = { K: false, Q: false };
+    const turnToObstacle = this.variant === 'dead-obstacles';
     for (let i = 0; i < 96; i++) {
       const p = this.board[i];
-      if (p && p.owner === playerId) this.board[i] = null;
+      if (p && p.owner === playerId) {
+        this.board[i] = turnToObstacle ? { owner: DEAD_OWNER, type: 'P' } : null;
+      }
     }
     this.halfmoveClock = 0;
     this.positionCounts = {};

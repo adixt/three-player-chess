@@ -101,6 +101,12 @@ body {
   border-color: rgba(92, 184, 92, 0.45);
 }
 
+.net-pill.spectator {
+  color: #e4d1fa;
+  background: rgba(183, 124, 242, 0.18);
+  border-color: rgba(183, 124, 242, 0.48);
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;

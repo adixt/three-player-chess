@@ -1,4 +1,6 @@
 import { fromId } from '../chess/squares.js';
+import { pickOpeningMove } from './opening-book.js';
+import { computeZobristHash, createTranspositionTable, TT_EXACT, TT_LOWER, TT_UPPER } from './zobrist.js';
 
 export function evaluateFor(engine, me) {
   if (engine.drawReason !== null) return 0;
@@ -12,7 +14,7 @@ export function evaluateFor(engine, me) {
 
   for (let id = 0; id < 96; id++) {
     const piece = engine.board[id];
-    if (!piece) continue;
+    if (!piece || piece.owner >= 3) continue;
     const { p, f, r } = fromId(id);
     let v = VAL[piece.type];
 
@@ -26,7 +28,6 @@ export function evaluateFor(engine, me) {
     } else if (piece.type === 'Q') {
       v += r * 4 + centerFile * 3;
     } else if (piece.type === 'K') {
-      // Bezpieczeństwo króla na tylnej linii
       v += p === piece.owner && r === 0 ? 18 : -16;
     }
     scores[piece.owner] += v;
@@ -49,11 +50,14 @@ export function evaluateFor(engine, me) {
   return scores[me] - (0.65 * bestOpp + 0.35 * avgOpp);
 }
 
-function orderMoves(engine, moves) {
+function orderMoves(engine, moves, ttBestMove = null) {
   const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 10 };
   return moves
     .map((mv) => {
       let s = 0;
+      if (ttBestMove && mv.from === ttBestMove.from && mv.to === ttBestMove.to) {
+        s += 10000;
+      }
       if (mv.isCapture) {
         const victim = mv.isEp ? { type: 'P' } : engine.board[mv.to];
         const attacker = engine.board[mv.from];
@@ -74,18 +78,85 @@ export function searchBestMove(engine, aiOwner, cfg) {
   const deadline = startTime + (cfg.timeMs || 500);
   const rootMoves = orderMoves(engine, engine.getAllLegalMoves(aiOwner));
   if (rootMoves.length === 0) return null;
-  if (rootMoves.length === 1) return { move: rootMoves[0], promo: 'Q' };
+  if (rootMoves.length === 1) {
+    return { move: rootMoves[0], promo: 'Q', score: 0, stats: { nodes: 1, qNodes: 0, ttHits: 0, fromBook: false } };
+  }
 
   // Niższe poziomy (1-3) popełniają kontrolowane ludzkie błędy
   if (cfg.blunder > 0 && Math.random() < cfg.blunder) {
     const pool = rootMoves.slice(0, Math.min(rootMoves.length, 8));
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    return { move: pick, promo: 'Q' };
+    return { move: pick, promo: 'Q', score: 0, stats: { nodes: 1, qNodes: 0, ttHits: 0, fromBook: false } };
   }
 
+  // Książka debiutów (wyłączana przez cfg.useBook === false)
+  if (cfg.useBook !== false) {
+    const bookMove = pickOpeningMove(engine, aiOwner);
+    if (bookMove) {
+      return { move: bookMove.move, promo: bookMove.promo, score: 0, stats: { nodes: 0, qNodes: 0, ttHits: 0, fromBook: true } };
+    }
+  }
+
+  const tt = cfg.tt || createTranspositionTable();
+  const maxQDepth = cfg.quiesce === false ? 0 : (cfg.qDepth ?? (cfg.depth >= 2 ? 3 : 2));
+  let nodes = 0;
+  let qNodes = 0;
+  let ttHits = 0;
   let aborted = false;
 
+  function quiesce(qDepth, alpha, beta) {
+    qNodes++;
+    if (qNodes % 64 === 0 && Date.now() > deadline) {
+      aborted = true;
+      return evaluateFor(engine, aiOwner);
+    }
+    if (engine.isGameOver || engine.eliminated[aiOwner]) {
+      return engine.drawReason !== null ? 0 : evaluateFor(engine, aiOwner);
+    }
+
+    const standPat = evaluateFor(engine, aiOwner);
+    if (qDepth <= 0) return standPat;
+
+    const isMax = engine.turn === aiOwner;
+    if (isMax) {
+      if (standPat >= beta) return beta;
+      if (standPat > alpha) alpha = standPat;
+    } else {
+      if (standPat <= alpha) return alpha;
+      if (standPat < beta) beta = standPat;
+    }
+
+    const tactical = orderMoves(
+      engine,
+      engine.getAllLegalMoves(engine.turn).filter((mv) => mv.isCapture || mv.isPromo)
+    );
+    if (tactical.length === 0) return standPat;
+
+    let best = standPat;
+    for (const mv of tactical) {
+      const snap = engine.cloneState();
+      engine.applyRawMove(mv, 'Q');
+      const ev = [];
+      engine.advanceTurn(ev);
+      const val = quiesce(qDepth - 1, alpha, beta);
+      engine.restoreState(snap);
+
+      if (aborted) return best;
+
+      if (isMax) {
+        if (val > best) best = val;
+        if (best > alpha) alpha = best;
+      } else {
+        if (val < best) best = val;
+        if (best < beta) beta = best;
+      }
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+
   function paranoid(depth, alpha, beta) {
+    nodes++;
     if (Date.now() > deadline) {
       aborted = true;
       return evaluateFor(engine, aiOwner);
@@ -95,17 +166,30 @@ export function searchBestMove(engine, aiOwner, cfg) {
       return evaluateFor(engine, aiOwner) + (engine.winner === aiOwner ? depth * 20 : -depth * 20);
     }
     if (depth <= 0) {
-      return evaluateFor(engine, aiOwner);
+      return maxQDepth > 0 ? quiesce(maxQDepth, alpha, beta) : evaluateFor(engine, aiOwner);
+    }
+
+    const hash = computeZobristHash(engine);
+    const origAlpha = alpha;
+    const origBeta = beta;
+    const ttEntry = tt.get(hash);
+    if (ttEntry && ttEntry.depth >= depth) {
+      ttHits++;
+      if (ttEntry.flag === TT_EXACT) return ttEntry.score;
+      if (ttEntry.flag === TT_LOWER && ttEntry.score > alpha) alpha = ttEntry.score;
+      else if (ttEntry.flag === TT_UPPER && ttEntry.score < beta) beta = ttEntry.score;
+      if (alpha >= beta) return ttEntry.score;
     }
 
     const cur = engine.turn;
-    const moves = orderMoves(engine, engine.getAllLegalMoves(cur));
+    const moves = orderMoves(engine, engine.getAllLegalMoves(cur), ttEntry?.bestMove || null);
     if (moves.length === 0) {
       return evaluateFor(engine, aiOwner);
     }
 
     const isMax = cur === aiOwner;
     let best = isMax ? -Infinity : Infinity;
+    let bestMove = moves[0];
 
     for (const mv of moves) {
       const snap = engine.cloneState();
@@ -118,13 +202,31 @@ export function searchBestMove(engine, aiOwner, cfg) {
       if (aborted) return best === -Infinity || best === Infinity ? evaluateFor(engine, aiOwner) : best;
 
       if (isMax) {
-        if (val > best) best = val;
+        if (val > best) {
+          best = val;
+          bestMove = mv;
+        }
         if (best > alpha) alpha = best;
       } else {
-        if (val < best) best = val;
+        if (val < best) {
+          best = val;
+          bestMove = mv;
+        }
         if (best < beta) beta = best;
       }
       if (beta <= alpha) break;
+    }
+
+    if (!aborted) {
+      let flag = TT_EXACT;
+      if (best <= origAlpha) flag = TT_UPPER;
+      else if (best >= origBeta) flag = TT_LOWER;
+      tt.set(hash, {
+        depth,
+        score: best,
+        flag,
+        bestMove: bestMove ? { from: bestMove.from, to: bestMove.to } : null,
+      });
     }
     return best;
   }
@@ -167,5 +269,10 @@ export function searchBestMove(engine, aiOwner, cfg) {
     }
   }
 
-  return { move: bestMove, promo: 'Q', score: bestScore };
+  return {
+    move: bestMove,
+    promo: 'Q',
+    score: bestScore,
+    stats: { nodes, qNodes, ttHits, fromBook: false },
+  };
 }

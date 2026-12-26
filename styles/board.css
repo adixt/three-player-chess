@@ -197,6 +197,12 @@
   stroke: #fff0d8;
 }
 
+.piece-p3 .piece-shape {
+  fill: #78746d;
+  stroke: #252320;
+  opacity: 0.88;
+}
+
 .annotation-layer,
 .helper-layer {
   pointer-events: none;
@@ -277,3 +283,19 @@
 .attacker-source-ring.attacker-p0 { stroke: #fbf8f1; }
 .attacker-source-ring.attacker-p1 { stroke: #a7b0be; }
 .attacker-source-ring.attacker-p2 { stroke: #f16a65; }
+
+.spectator-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(183, 124, 242, 0.16);
+  border: 1px solid rgba(183, 124, 242, 0.48);
+  color: #eadbfa;
+  font-size: 0.8rem;
+  font-weight: 600;
+}

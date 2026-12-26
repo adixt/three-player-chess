@@ -21,6 +21,15 @@
       </div>
 
       <div class="controls">
+        <label class="select-wrap" title="Wariant zasad (wybór przed startem partii)">
+          <span>Wariant:</span>
+          <select id="variantSelect" class="select-input">
+            <option value="classic" selected>Klasyczny</option>
+            <option value="dead-obstacles">Martwe przeszkody</option>
+            <option value="sudden-death">Nagła śmierć</option>
+          </select>
+        </label>
+
         <label class="select-wrap" title="Tempo gry (zegar 3-osobowy)">
           <span>Zegar:</span>
           <select id="timeControlSelect" class="select-input">
@@ -52,6 +61,10 @@
 
     <main class="workspace">
       <section class="board-stage">
+        <div id="spectatorBar" class="spectator-bar hidden">
+          <span>Tryb obserwatora / powtórki — użyj <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code></span>
+          <button type="button" id="exitSpectatorBtn" class="btn btn-xs btn-primary">Nowa partia</button>
+        </div>
         <div id="statusBanner" class="status-banner">Tura: Białe</div>
         <div class="board-wrapper">
           <svg id="boardSvg" viewBox="-315 -315 630 630" aria-label="Plansza do szachów 3-osobowych"></svg>
@@ -197,6 +210,7 @@
             <button type="button" id="copyFenBtn" class="btn btn-xs">Kopiuj FEN3</button>
             <button type="button" id="copyPgnBtn" class="btn btn-xs">Kopiuj PGN3</button>
             <button type="button" id="importBtn" class="btn btn-xs">Importuj</button>
+            <button type="button" id="shareReplayBtn" class="btn btn-xs">Link powtórki</button>
           </div>
         </div>
 
@@ -209,7 +223,8 @@
             <li><strong>Remisy:</strong> pat w końcówce 1 na 1, niewystarczający materiał, trzykrotne powtórzenie pozycji, zasada 50 ruchów oraz głosowanie za remisem.</li>
             <li><strong>Promocja:</strong> pionek promuje na 1. linii któregokolwiek przeciwnika — okno wyboru zawsze czeka na świadome kliknięcie.</li>
             <li><strong>Strzałki taktyczne:</strong> przytrzymaj prawy przycisk myszy i przeciągnij między polami (LPM czyści).</li>
-            <li><strong>Replay i zapis partii:</strong> kliknij ruch lub użyj strzałek <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code>. Możesz też kopiować i wklejać pozycje <code>FEN3</code> / <code>PGN3</code>.</li>
+            <li><strong>Replay i zapis partii:</strong> kliknij ruch lub użyj strzałek <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code>. Możesz też kopiować/wklejać <code>FEN3</code> / <code>PGN3</code> i udostępniać link powtórki.</li>
+            <li><strong>Warianty zasad:</strong> <em>Klasyczny</em> (figury znikają), <em>Martwe przeszkody</em> (szare pionki zostają do bicia) oraz <em>Nagła śmierć</em> (pierwszy mat kończy partię).</li>
           </ul>
         </div>
       </aside>

@@ -41,8 +41,16 @@ export function createRoomPanel({
     }
   }
 
-  function render({ connecting, online, peerCount: total, code, pingMs = null, quality = 'unknown', relay = 'auto' }, isHost) {
-    if (connecting) {
+  function render(
+    { connecting, online, peerCount: total, code, pingMs = null, quality = 'unknown', relay = 'auto' },
+    isHost,
+    { isSeated = true, spectatorMode = false } = {}
+  ) {
+    if (spectatorMode) {
+      netPill.className = 'net-pill spectator';
+      netPill.textContent = 'Powtórka (Obserwator)';
+      roomRoleTag.textContent = 'Obserwator';
+    } else if (connecting) {
       netPill.className = 'net-pill connecting';
       netPill.textContent = 'Łączenie...';
       roomRoleTag.textContent = 'Łączenie...';
@@ -50,7 +58,9 @@ export function createRoomPanel({
       const pingSuffix = pingMs !== null ? ` • ${pingMs} ms` : '';
       netPill.className = 'net-pill online';
       netPill.textContent = `Online • ${total} os. • ${isHost ? 'Host' : 'Gość'}${pingSuffix}`;
-      roomRoleTag.textContent = isHost ? 'Jesteś Hostem' : 'Gość';
+      roomRoleTag.textContent = isSeated
+        ? (isHost ? 'Jesteś Hostem' : 'Gość')
+        : `${isHost ? 'Host' : 'Gość'} • Obserwator`;
       peerCountLabel.textContent = total === 1 ? '1 osoba' : total < 5 ? `${total} osoby` : `${total} osób`;
       activeRoomCode.textContent = code;
       if (relayBadge) relayBadge.textContent = RELAY_LABELS[relay] || relay;

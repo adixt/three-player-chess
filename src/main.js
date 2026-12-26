@@ -23,7 +23,7 @@ const elements = (...ids) => Object.fromEntries(ids.map((id) => [id, byId(id)]))
 const engine = new Chess3Engine(buildMoveGraph());
 const sounds = createGameSounds();
 const storage = createGameStorage();
-const controls = elements('autoRotateToggle', 'timeControlSelect', 'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn');
+const controls = elements('autoRotateToggle', 'timeControlSelect', 'variantSelect', 'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn');
 
 const promotion = createPromotionDialog({
   modal: byId('promoModal'),
@@ -78,8 +78,8 @@ const chat = createChatPanel({
 const gamePanel = createGamePanel({
   ...controls,
   ...elements(
-    'statusBanner', 'playersList', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
-    'replayStartBtn', 'replayPrevBtn', 'replayNextBtn', 'replayEndBtn',
+    'statusBanner', 'spectatorBar', 'playersList', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
+    'replayStartBtn', 'replayPrevBtn', 'replayNextBtn', 'replayEndBtn', 'shareReplayBtn',
   ),
   moveHistoryEl: byId('moveHistory'),
   moveCountEl: byId('moveCount'),
@@ -96,8 +96,9 @@ const game = createGameController({
     renderStatus(state) {
       const room = online.status();
       const isHost = online.isHost();
+      const isSeated = !room.online || state.seats.some((s) => s.kind === 'human' && s.peerId === room.selfId);
       gamePanel.render({ ...state, room, isHost, nick: roomPanel.getNick() });
-      roomPanel.render(room, isHost);
+      roomPanel.render(room, isHost, { isSeated, spectatorMode: state.spectatorMode });
     },
     updateClock: gamePanel.updateClock,
     isAutoRotateEnabled: () => controls.autoRotateToggle.checked,
@@ -105,9 +106,19 @@ const game = createGameController({
     onSystemMessage: chat.system,
     onTimeout: (owner) => chat.system(`${PLAYERS[owner].name} przekroczyli czas i odpadają z gry!`),
     onResign: (owner) => chat.system(`${PLAYERS[owner].name} poddali partię i odpadają z gry.`),
-    syncControls(level, timeControl) {
+    onExitSpectator() {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('replay');
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // Ignoruj ograniczenia przeglądarki
+      }
+    },
+    syncControls(level, timeControl, variant) {
       controls.aiLevelSlider.value = String(level);
       controls.timeControlSelect.value = timeControl;
+      if (variant) controls.variantSelect.value = variant;
     },
   },
   network: {
@@ -159,6 +170,7 @@ async function copyNotation(kind) {
 }
 
 controls.timeControlSelect.addEventListener('change', () => game.changeTimeControl(controls.timeControlSelect.value));
+controls.variantSelect.addEventListener('change', () => game.changeVariant(controls.variantSelect.value));
 controls.aiLevelSlider.addEventListener('input', () => game.changeAILevel(Number(controls.aiLevelSlider.value)));
 controls.soundBtn.addEventListener('click', () => {
   controls.soundBtn.textContent = `Dźwięk: ${sounds.toggle() ? 'Wł' : 'Wył'}`;
@@ -178,6 +190,16 @@ byId('replayEndBtn').addEventListener('click', () => game.exitReplay());
 byId('copyFenBtn').addEventListener('click', () => copyNotation('fen3'));
 byId('copyPgnBtn').addEventListener('click', () => copyNotation('pgn3'));
 byId('importBtn').addEventListener('click', () => notationDialog.open(game.exportPgn()));
+byId('exitSpectatorBtn').addEventListener('click', () => game.exitSpectatorMode());
+byId('shareReplayBtn').addEventListener('click', async () => {
+  const url = game.buildShareReplayUrl(window.location.href);
+  try {
+    await navigator.clipboard.writeText(url);
+    chat.system('Skopiowano link do powtórki do schowka.');
+  } catch {
+    notationDialog.open(url, 'Schowek niedostępny — skopiuj link do powtórki ręcznie.');
+  }
+});
 
 const rosetteBtn = byId('rosetteBtn');
 const attackersBtn = byId('attackersBtn');
@@ -222,10 +244,18 @@ bindReplayShortcuts({
 });
 
 const initialSaved = storage.load();
+const replayParam = new URLSearchParams(window.location.search).get('replay');
 board.rotate(0);
 game.render();
 chat.system('Witaj w Szachach 3-osobowych! Możesz grać z Botami AI lub utworzyć pokój P2P.');
-if (!roomPanel.joinFromLink()) {
+if (replayParam) {
+  try {
+    game.loadReplayLink(replayParam);
+  } catch (error) {
+    chat.system(`Nie udało się otworzyć powtórki: ${error.message}`);
+    game.maybeTriggerBot();
+  }
+} else if (!roomPanel.joinFromLink()) {
   if (initialSaved && !initialSaved.roomCode && (initialSaved.state.history?.length > 0 || initialSaved.state.initialFen)) {
     resumeDialog.open(initialSaved);
   } else {

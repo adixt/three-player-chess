@@ -24,6 +24,12 @@ function handleNoLegalMoves(engine, alive, events) {
   if (engine.isInCheck(engine.turn)) {
     events.push('mate');
     engine.eliminatePlayer(engine.turn);
+    if (engine.variant === 'sudden-death') {
+      const remaining = alivePlayers(engine.eliminated);
+      const attacker = engine.lastMove?.owner;
+      engine.winner = attacker !== undefined && !engine.eliminated[attacker] ? attacker : remaining[0];
+      return 'ended';
+    }
     return finishIfSingleSurvivor(engine) ? 'ended' : 'continue';
   }
   if (alive.length === 2) {
