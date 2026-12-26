@@ -66,6 +66,20 @@
           <span>Tryb obserwatora / powtórki — użyj <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code></span>
           <button type="button" id="exitSpectatorBtn" class="btn btn-xs btn-primary">Nowa partia</button>
         </div>
+        <div id="trainerBar" class="trainer-bar hidden" aria-label="Trener Rozetki i zadania taktyczne">
+          <div class="trainer-top">
+            <select id="trainerSelect" class="select-input trainer-select" aria-label="Wybierz zadanie taktyczne"></select>
+            <span id="trainerMeta" class="trainer-meta">Rozetka • 0/6</span>
+          </div>
+          <div id="trainerPrompt" class="trainer-prompt"></div>
+          <div id="trainerFeedback" class="trainer-feedback" aria-live="polite"></div>
+          <div class="trainer-actions">
+            <button type="button" id="trainerHintBtn" class="btn btn-xs">Podpowiedź</button>
+            <button type="button" id="trainerRetryBtn" class="btn btn-xs">Od nowa</button>
+            <button type="button" id="trainerNextBtn" class="btn btn-xs btn-primary">Następne</button>
+            <button type="button" id="exitTrainerBtn" class="btn btn-xs">Zakończ trening</button>
+          </div>
+        </div>
         <div id="statusBanner" class="status-banner">Tura: Białe</div>
         <div id="premoveBanner" class="premove-banner hidden" aria-live="polite"></div>
         <div id="evalBar" class="eval-bar hidden" aria-label="Ocena pozycji dla 3 graczy">
@@ -186,7 +200,7 @@
         <div class="panel ai-panel" data-tab-panel="ai">
           <div class="panel-header">
             <h2>Bot AI</h2>
-            <span class="muted">Fairy-style</span>
+            <span class="muted">Next-Gen</span>
           </div>
           <div class="ai-box">
             <div class="ai-header">
@@ -198,6 +212,21 @@
               <span>1 (Nowicjusz)</span>
               <span>4 (Klubowy)</span>
               <span>8 (Mistrz)</span>
+            </div>
+            <div class="ai-strategy-row">
+              <label class="muted small-label" for="aiStrategySelect">Strategia 3-osobowa:</label>
+              <select id="aiStrategySelect" class="select-input full-width">
+                <option value="paranoid" selected>Paranoid (klasyczny)</option>
+                <option value="anti-leader">Anti-Leader (anty-lider)</option>
+                <option value="brs">Best-Reply Search (BRS)</option>
+              </select>
+            </div>
+            <div class="trainer-launch-box">
+              <div class="ai-header">
+                <span>Trener Rozetki</span>
+                <strong id="trainerProgressBadge">0/6</strong>
+              </div>
+              <button type="button" id="openTrainerBtn" class="btn btn-primary full-width">Otwórz Trenera Rozetki</button>
             </div>
           </div>
         </div>

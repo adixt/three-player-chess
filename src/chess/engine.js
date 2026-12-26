@@ -154,11 +154,33 @@ export class Chess3Engine {
     if (!piece || piece.owner !== this.turn || this.isGameOver) return [];
     const pseudo = this.generatePseudoMoves(from);
     const legal = [];
+    const board = this.board;
+    const owner = piece.owner;
     for (const mv of pseudo) {
-      const snap = this.cloneState();
-      this.applyRawMove(mv, 'Q');
-      const safe = !this.isInCheck(piece.owner);
-      this.restoreState(snap);
+      const prevFrom = board[mv.from];
+      const prevTo = board[mv.to];
+      const prevEpPawn = mv.isEp ? board[mv.epPawnSq] : null;
+      const prevRookFrom = mv.castle ? board[mv.rookFrom] : null;
+      const prevRookTo = mv.castle ? board[mv.rookTo] : null;
+
+      board[mv.to] = mv.isPromo ? { owner, type: 'Q' } : prevFrom;
+      board[mv.from] = null;
+      if (mv.isEp) board[mv.epPawnSq] = null;
+      if (mv.castle) {
+        board[mv.rookTo] = prevRookFrom;
+        board[mv.rookFrom] = null;
+      }
+
+      const safe = !this.isInCheck(owner);
+
+      board[mv.from] = prevFrom;
+      board[mv.to] = prevTo;
+      if (mv.isEp) board[mv.epPawnSq] = prevEpPawn;
+      if (mv.castle) {
+        board[mv.rookFrom] = prevRookFrom;
+        board[mv.rookTo] = prevRookTo;
+      }
+
       if (safe) legal.push(mv);
     }
     return legal;

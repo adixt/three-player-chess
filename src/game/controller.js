@@ -1,6 +1,6 @@
 import { AI_LEVELS } from '../ai/levels.js';
 import { createBot } from '../ai/bot.js';
-import { evaluateFor } from '../ai/search.js';
+import { evaluateFor, isValidAIStrategy } from '../ai/search.js';
 import { Chess3Engine } from '../chess/engine.js';
 import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3, parsePGN3 } from '../chess/notation.js';
 import { PLAYERS } from '../chess/players.js';
@@ -29,6 +29,7 @@ export function createGameController({
 }) {
   let seats = localSeats('Gracz');
   let aiLevel = 4;
+  let aiStrategy = 'paranoid';
   let paused = false;
   let timeControl = '300|3';
   let spectatorMode = false;
@@ -143,7 +144,7 @@ export function createGameController({
   function renderStatus() {
     view.renderStatus({
       engine, displayState: replay.getDisplayState(), replayPly: replay.getPly(),
-      seats, paused, aiLevel, aiThinking: bot.isThinking(),
+      seats, paused, aiLevel, aiStrategy, aiThinking: bot.isThinking(),
       spectatorMode, variant: engine.variant,
       timeControl, elimBonusSec: clock.elimBonusSec,
       series: series.snapshot(),
@@ -317,7 +318,7 @@ export function createGameController({
     ) {
       return;
     }
-    bot.schedule(owner, AI_LEVELS[aiLevel]);
+    bot.schedule(owner, { ...AI_LEVELS[aiLevel], strategy: aiStrategy });
     renderStatus();
   }
 
@@ -497,6 +498,7 @@ export function createGameController({
       return;
     }
     bot.cancel();
+    bot.clearCache?.();
     promotion.close();
     engine.reset();
     clock.reset(timeControl);
@@ -527,6 +529,7 @@ export function createGameController({
   function rematch() {
     if (spectatorMode || !network.isHost() || !engine.isGameOver) return false;
     bot.cancel();
+    bot.clearCache?.();
     promotion.close();
     seats = rotateSeats(seats);
     series.onRematch(seats, aiLevel);
@@ -572,7 +575,7 @@ export function createGameController({
     if (!network.isHost()) return;
     timeControl = formatTimeControlValue(parseTimeControl(value));
     clock.reset(timeControl);
-    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
     renderStatus();
     persist();
     network.broadcast();
@@ -583,6 +586,17 @@ export function createGameController({
     renderStatus();
     persist();
     network.broadcast();
+  }
+
+  function changeAIStrategy(strategy) {
+    if (!network.isHost() || !isValidAIStrategy(strategy)) return false;
+    if (aiStrategy === strategy) return false;
+    aiStrategy = strategy;
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
+    renderStatus();
+    persist();
+    network.broadcast();
+    return true;
   }
 
   function togglePause() {
@@ -602,6 +616,7 @@ export function createGameController({
     if (spectatorMode || !network.isHost() || !isValidVariant(variant)) return false;
     if (engine.history.length > 0 && !engine.isGameOver) return false;
     bot.cancel();
+    bot.clearCache?.();
     promotion.close();
     engine.reset(variant);
     clock.reset(timeControl);
@@ -612,7 +627,7 @@ export function createGameController({
     gameRecorded = false;
     paused = false;
     clearBoardAndReplay();
-    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
     view.onSystemMessage?.(`Ustawiono wariant zasad: ${VARIANT_LABELS[variant]}.`);
     render();
     persist();
@@ -701,6 +716,7 @@ export function createGameController({
       seats = data.seats.map((seat) => (seat.kind === 'human' ? humanSeat('local', seat.nick || 'Gracz') : { ...seat }));
     }
     if (typeof data.aiLevel === 'number') aiLevel = data.aiLevel;
+    if (isValidAIStrategy(data.aiStrategy)) aiStrategy = data.aiStrategy;
     paused = false;
     drawVoting.restore(data.drawVotes);
     takebackVoting.clear();
@@ -715,7 +731,7 @@ export function createGameController({
     }
     clock.restore(data);
     clearBoardAndReplay();
-    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
     board.rotate(seats[engine.turn]?.kind === 'human' ? PLAYERS[engine.turn].rotView : 0);
     view.onSystemMessage?.('Wznowiono ostatnią zapisaną partię.');
     render();
@@ -742,6 +758,7 @@ export function createGameController({
     else loadPGN3(scratch, rawText);
 
     bot.cancel();
+    bot.clearCache?.();
     promotion.close();
     engine.loadFull(scratch.serializeFull());
     gameRecorded = engine.isGameOver;
@@ -800,7 +817,7 @@ export function createGameController({
 
   function serialize() {
     return {
-      state: engine.serializeFull(), seats, aiLevel, paused, timeControl,
+      state: engine.serializeFull(), seats, aiLevel, aiStrategy, paused, timeControl,
       series: series.snapshot(),
       drawVotes: drawVoting.snapshot(),
       takeback: takebackVoting.snapshot(),
@@ -816,6 +833,7 @@ export function createGameController({
     engine.loadFull(data.state);
     seats = data.seats;
     aiLevel = data.aiLevel;
+    if (isValidAIStrategy(data.aiStrategy)) aiStrategy = data.aiStrategy;
     paused = !!data.paused;
     drawVoting.restore(data.drawVotes);
     takebackVoting.restore(data.takeback);
@@ -835,7 +853,7 @@ export function createGameController({
     else premoves.pruneInvalid(engine.board, engine.eliminated);
     replay.resetLive();
     board.clearSelection();
-    view.syncControls(aiLevel, timeControl, engine.variant);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
     const mySeat = seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === network.status().selfId);
     if (mySeat >= 0) board.rotate(PLAYERS[mySeat].rotView);
     render();
@@ -847,6 +865,7 @@ export function createGameController({
     set seats(value) { seats = value; },
     get turn() { return engine.turn; },
     get timeControl() { return timeControl; },
+    get aiStrategy() { return aiStrategy; },
     isSpectator: () => spectatorMode,
     getActionableSeat,
     clearDrawVotes: drawVoting.clear,
@@ -867,6 +886,6 @@ export function createGameController({
     voteTakeback, handleTakebackPeer,
     setReadyLobbyEnabled, toggleReady, toggleReadyLocal, handleReadyPeer,
     getClockSyncPayload, applyClockSync,
-    reset, resetSeries, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, togglePause, serialize, sync,
+    reset, resetSeries, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, changeAIStrategy, togglePause, serialize, sync,
   };
 }

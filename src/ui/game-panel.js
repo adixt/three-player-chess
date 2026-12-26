@@ -16,7 +16,7 @@ export function createGamePanel({
   statusBanner, spectatorBar, premoveBanner, playersList, seriesBoard, moveHistoryEl, moveCountEl,
   readyLobbyBar, takebackOfferBar, drawOfferBar, drawBtn, resignBtn, rematchBtn,
   replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
-  undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
+  undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, aiLevelSlider, aiLevelLabel, aiStrategySelect, pauseBtn,
   onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw,
   onTakebackVote, onDeclineTakeback, onToggleReady, onCancelPremove,
   onSelectPly, onResetSeries,
@@ -66,6 +66,10 @@ export function createGamePanel({
     if (state.timeControl) syncTimeControlSelect(timeControlSelect, state.timeControl);
     if (customTimeBtn) customTimeBtn.disabled = !allowHostControls;
     aiLevelSlider.disabled = !allowHostControls;
+    if (aiStrategySelect) {
+      aiStrategySelect.value = state.aiStrategy || 'paranoid';
+      aiStrategySelect.disabled = !allowHostControls;
+    }
     pauseBtn.disabled = !allowHostControls;
     pauseBtn.textContent = state.paused ? 'Wznów' : 'Pauza';
     pauseBtn.classList.toggle('btn-paused', state.paused);

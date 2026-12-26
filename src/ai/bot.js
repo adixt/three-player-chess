@@ -1,4 +1,5 @@
 import { searchBestMove } from './search.js';
+import { createTranspositionTable } from './zobrist.js';
 
 export function createBot({ engine, onResult }) {
   let worker;
@@ -6,6 +7,7 @@ export function createBot({ engine, onResult }) {
   let jobId = 0;
   let timer = null;
   let job = null;
+  const fallbackTT = createTranspositionTable(32768);
 
   function finish(id, result) {
     if (id !== jobId) return;
@@ -20,7 +22,7 @@ export function createBot({ engine, onResult }) {
     worker.onerror = () => {
       worker.terminate();
       worker = null;
-      if (job?.jobId === jobId) finish(jobId, searchBestMove(engine, job.owner, job.cfg));
+      if (job?.jobId === jobId) finish(jobId, searchBestMove(engine, job.owner, { ...job.cfg, tt: fallbackTT }));
     };
   } catch {
     worker = null;
@@ -34,6 +36,13 @@ export function createBot({ engine, onResult }) {
     job = null;
   }
 
+  function clearCache() {
+    fallbackTT.clear();
+    if (worker) {
+      worker.postMessage({ type: 'clearTT' });
+    }
+  }
+
   function schedule(owner, cfg) {
     thinking = true;
     const nextJob = { jobId: ++jobId, state: engine.serializeFull(), owner, cfg };
@@ -44,10 +53,10 @@ export function createBot({ engine, onResult }) {
         job = nextJob;
         worker.postMessage(job);
       } else {
-        finish(nextJob.jobId, searchBestMove(engine, owner, cfg));
+        finish(nextJob.jobId, searchBestMove(engine, owner, { ...cfg, tt: fallbackTT }));
       }
     }, 260);
   }
 
-  return { isThinking: () => thinking, schedule, cancel };
+  return { isThinking: () => thinking, schedule, cancel, clearCache };
 }
