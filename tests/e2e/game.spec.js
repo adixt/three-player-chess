@@ -14,6 +14,7 @@ async function squareCenter(page, square) {
 }
 
 async function clickSquare(page, square) {
+  await page.locator(`[data-sq="${square}"]`).scrollIntoViewIfNeeded();
   const { x, y } = await squareCenter(page, square);
   await page.mouse.click(x, y);
 }
@@ -141,9 +142,11 @@ test('a pawn can cancel promotion and then deliberately underpromote', async ({ 
     [[91, 83], [50, 33], [65, 80]],
     [[83, 75], [33, 50], [68, 76]],
   ];
-  for (const [from, to] of turns.flat()) {
+  for (const [index, [from, to]] of turns.flat().entries()) {
     await clickSquare(page, from);
+    await expect(page.locator('.overlay-selected')).toHaveCount(1);
     await clickSquare(page, to);
+    await expect(page.locator('#moveHistory li'), `Move ${index + 1}: ${from} → ${to}`).toHaveCount(index + 1);
   }
   await expect(page.locator('#moveCount')).toHaveText('27 ruchów');
 
