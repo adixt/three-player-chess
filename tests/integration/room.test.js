@@ -28,7 +28,7 @@ function trackEvents() {
   const events = Object.fromEntries([
     'onJoin', 'onLeave', 'onHostChanged', 'onPeerJoin', 'onPeerDeparted', 'onPeerLeave',
     'onInvalidCode', 'onConnecting', 'onError', 'onHello', 'onMove', 'onSeat', 'onChat', 'onSync',
-    'onResign', 'onDraw', 'onPing', 'onPong', 'onClock',
+    'onResign', 'onDraw', 'onTakeback', 'onReady', 'onPing', 'onPong', 'onClock',
   ].map((event) => [event, (...args) => calls.push([event, ...args])]));
   return { calls, events };
 }
@@ -59,13 +59,17 @@ test('room messages carry the peer ID and the lowest connected peer hosts', asyn
   transport.receivers.get('move')({ from: 12, to: 20 }, 'a');
   transport.receivers.get('resign')({}, 'a');
   transport.receivers.get('draw')({ action: 'accept' }, 'a');
+  transport.receivers.get('takeback')({ action: 'toggle' }, 'a');
+  transport.receivers.get('ready')({}, 'a');
   transport.receivers.get('ping')({ id: 1, t: 10 }, 'a');
   transport.receivers.get('pong')({ id: 1, t: 10 }, 'a');
   transport.receivers.get('clk')({ turn: 0, clocksMs: [1, 2, 3] }, 'a');
-  assert.deepEqual(calls.slice(-6), [
+  assert.deepEqual(calls.slice(-8), [
     ['onMove', { from: 12, to: 20 }, 'a'],
     ['onResign', {}, 'a'],
     ['onDraw', { action: 'accept' }, 'a'],
+    ['onTakeback', { action: 'toggle' }, 'a'],
+    ['onReady', {}, 'a'],
     ['onPing', { id: 1, t: 10 }, 'a'],
     ['onPong', { id: 1, t: 10 }, 'a'],
     ['onClock', { turn: 0, clocksMs: [1, 2, 3] }, 'a'],

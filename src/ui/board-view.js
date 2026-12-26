@@ -1,11 +1,16 @@
+import { generatePremoveTargets } from '../game/premove.js';
 import { createBoardGraphics } from './board-graphics.js';
 
 export function createBoardView({
-  svg, viewButtons, engine, getDisplayState = () => engine, canMove, onMove, isPromotionOpen, onInspectSquare,
+  svg, viewButtons, engine, getDisplayState = () => engine, canMove,
+  canPremove = () => false, getPremoves = () => [], onMove, onPremove = () => {}, onCancelPremove = () => {},
+  isPromotionOpen, onInspectSquare,
 }) {
   const graphics = createBoardGraphics(svg, viewButtons);
   let selectedSq = null;
+  let selectedMode = null;
   let legalMovesForSelected = [];
+  let premoveTargetsForSelected = [];
   let dragState = null;
   let annotations = [];
   let arrowDrag = null;
@@ -15,10 +20,17 @@ export function createBoardView({
   let showAttackers = false;
   let inspectedSq = null;
   let engineHint = null;
+  let skipNextAnimation = false;
 
   function renderBoard() {
+    const display = getDisplayState();
+    const ply = Array.isArray(display.history)
+      ? display.history.length
+      : engine.history.length;
+    const skipAnimation = skipNextAnimation;
+    skipNextAnimation = false;
     graphics.render({
-      engine: getDisplayState(),
+      engine: display,
       graph: engine.graph,
       selectedSq,
       legalMovesForSelected,
@@ -29,6 +41,10 @@ export function createBoardView({
       showAttackers,
       inspectedSq,
       engineHint,
+      premoves: getPremoves(),
+      premoveTargets: premoveTargetsForSelected,
+      skipAnimation,
+      ply,
     });
   }
 
@@ -58,6 +74,9 @@ export function createBoardView({
 
     const drawArrow = e.button === 2 || (arrowMode && e.button === 0);
     if (drawArrow) {
+      if (e.button === 2 && getPremoves().length > 0) {
+        onCancelPremove();
+      }
       if (sq !== null) {
         arrowDrag = {
           fromSq: sq,
@@ -82,30 +101,68 @@ export function createBoardView({
     }
 
     if (sq === null) {
-      selectedSq = null;
-      legalMovesForSelected = [];
+      clearSelection();
       updateInspectedSquare(null);
-      renderBoard();
+      if (getPremoves().length > 0) onCancelPremove();
+      else renderBoard();
       return;
     }
 
     if (selectedSq !== null) {
-      const chosen = legalMovesForSelected.find((m) => m.to === sq);
-      if (chosen) {
-        e.preventDefault();
-        onMove(chosen);
-        return;
+      if (selectedMode === 'move') {
+        const chosen = legalMovesForSelected.find((m) => m.to === sq);
+        if (chosen) {
+          e.preventDefault();
+          onMove(chosen);
+          return;
+        }
+      } else if (selectedMode === 'premove') {
+        const chosen = premoveTargetsForSelected.find((m) => m.to === sq);
+        if (chosen) {
+          e.preventDefault();
+          clearSelection();
+          onPremove(chosen);
+          return;
+        }
       }
     }
 
     const piece = engine.board[sq];
     if (piece && canMove(piece.owner)) {
-      const wasAlreadySelected = selectedSq === sq;
+      const wasAlreadySelected = selectedSq === sq && selectedMode === 'move';
       selectedSq = sq;
+      selectedMode = 'move';
       legalMovesForSelected = engine.getLegalMoves(sq);
+      premoveTargetsForSelected = [];
       dragState = {
         fromSq: sq,
         piece,
+        mode: 'move',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        wasAlreadySelected,
+        hoverSq: sq,
+      };
+      try {
+        svg.setPointerCapture(e.pointerId);
+      } catch (_err) {}
+      if (showAttackers) {
+        inspectedSq = sq;
+        onInspectSquare?.(sq);
+      }
+      renderBoard();
+    } else if (piece && canPremove(piece.owner)) {
+      const wasAlreadySelected = selectedSq === sq && selectedMode === 'premove';
+      selectedSq = sq;
+      selectedMode = 'premove';
+      legalMovesForSelected = [];
+      premoveTargetsForSelected = generatePremoveTargets(engine, sq);
+      dragState = {
+        fromSq: sq,
+        piece,
+        mode: 'premove',
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
@@ -122,13 +179,14 @@ export function createBoardView({
       }
       renderBoard();
     } else {
-      selectedSq = null;
-      legalMovesForSelected = [];
+      const hadPremove = getPremoves().length > 0;
+      clearSelection();
       if (showAttackers) {
         inspectedSq = sq;
         onInspectSquare?.(sq);
       }
-      renderBoard();
+      if (hadPremove) onCancelPremove();
+      else renderBoard();
     }
   });
 
@@ -196,16 +254,26 @@ export function createBoardView({
 
     if (ds.active) {
       const { square: dropSq } = graphics.hitTest(e);
-      const chosen = dropSq !== null ? legalMovesForSelected.find((m) => m.to === dropSq) : null;
-      if (chosen) {
-        e.preventDefault();
-        onMove(chosen);
-        return;
+      if (ds.mode === 'move') {
+        const chosen = dropSq !== null ? legalMovesForSelected.find((m) => m.to === dropSq) : null;
+        if (chosen) {
+          e.preventDefault();
+          skipNextAnimation = true;
+          onMove(chosen);
+          return;
+        }
+      } else if (ds.mode === 'premove') {
+        const chosen = dropSq !== null ? premoveTargetsForSelected.find((m) => m.to === dropSq) : null;
+        if (chosen) {
+          e.preventDefault();
+          clearSelection();
+          onPremove(chosen);
+          return;
+        }
       }
       renderBoard();
     } else if (ds.wasAlreadySelected) {
-      selectedSq = null;
-      legalMovesForSelected = [];
+      clearSelection();
       renderBoard();
     }
   }
@@ -215,7 +283,9 @@ export function createBoardView({
 
   function clearSelection() {
     selectedSq = null;
+    selectedMode = null;
     legalMovesForSelected = [];
+    premoveTargetsForSelected = [];
   }
 
   function clearAnnotations({ cancelDrawing = true } = {}) {

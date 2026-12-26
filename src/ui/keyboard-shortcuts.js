@@ -1,4 +1,4 @@
-export function bindReplayShortcuts({ isBlocked, onStep, onStart, onEnd }) {
+export function bindReplayShortcuts({ isBlocked, onStep, onStart, onEnd, onEscape }) {
   function onKeyDown(event) {
     const tag = event.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return;
@@ -16,6 +16,8 @@ export function bindReplayShortcuts({ isBlocked, onStep, onStart, onEnd }) {
     } else if (event.key === 'End') {
       event.preventDefault();
       onEnd();
+    } else if (event.key === 'Escape') {
+      onEscape?.();
     }
   }
 

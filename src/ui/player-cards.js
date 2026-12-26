@@ -48,10 +48,15 @@ function formatMaterialDiff(id, view, mats) {
   return '';
 }
 
-function resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking) {
+function resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking, seat, readyLobby) {
   if (view.winner === id) return 'Wygrana';
   if (view.eliminated[id]) return 'Wyeliminowany';
   if (view.drawReason !== null) return 'Remis';
+  if (readyLobby?.waiting && replayPly === null) {
+    if (seat.kind === 'ai') return 'Bot gotowy ✓';
+    if (seat.kind === 'open') return 'Wolne miejsce';
+    return readyLobby.ready?.[id] ? 'Gotowy ✓' : 'Czeka na gotowość';
+  }
   if (inCheck) return 'SZACH';
   if (isActive && replayPly === null && aiThinking) return 'Myśli...';
   if (isActive) return 'Ruch';
@@ -61,7 +66,7 @@ function resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking) {
 export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction }) {
   const {
     engine, displayState: view, replayPly, seats, room, isHost, nick,
-    paused, aiThinking, aiLevel, baseTimeSec, clocksMs, clockActive,
+    paused, aiThinking, aiLevel, baseTimeSec, clocksMs, clockActive, readyLobby,
   } = state;
   const mats = materialTotals(view.board);
   playersList.innerHTML = '';
@@ -80,7 +85,7 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
       : seat.peerId
         ? seat.peerId === room.selfId && room.online ? `${nick} (Ty)` : seat.nick || 'Człowiek'
         : 'Wolne miejsce';
-    const clockRunning = clockActive && replayPly === null && isActive && !paused && !engine.isGameOver && baseTimeSec > 0;
+    const clockRunning = clockActive && replayPly === null && isActive && !paused && !readyLobby?.waiting && !engine.isGameOver && baseTimeSec > 0;
     const clockLow = baseTimeSec > 0 && !engine.eliminated[id] && clocksMs[id] < 30000;
     const caps = [...view.captured[id]].sort((a, b) => CAPTURE_SORT[a.type] - CAPTURE_SORT[b.type]);
     const capsHtml = caps
@@ -98,7 +103,7 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
         </div>
       </div>
       <div class="player-mid">
-        <span class="player-state${inCheck ? ' check' : ''}">${resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking)}</span>
+        <span class="player-state${inCheck ? ' check' : ''}">${resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking, seat, readyLobby)}</span>
         <div class="seat-controls">${formatSeatControls(id, seat, room, isHost)}</div>
       </div>
       <div class="player-material">

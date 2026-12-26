@@ -1,4 +1,5 @@
 import { generateRoomCode } from '../online/room.js';
+import { renderQrCodeSvg } from './qr-code.js';
 
 const QUALITY_LABELS = {
   good: 'Dobre',
@@ -13,11 +14,15 @@ const RELAY_LABELS = {
 };
 
 export function createRoomPanel({
-  nickInput, roomCodeInput, relaySelect, createRoomBtn, joinRoomBtn, copyLinkBtn, leaveRoomBtn,
+  nickInput, roomCodeInput, relaySelect, createRoomBtn, joinRoomBtn, copyLinkBtn, showQrBtn, leaveRoomBtn,
+  roomQrBox, roomQrCanvas, roomQrCaption, readyLobbyToggle,
   p2pNotice, netPill, roomRoleTag, peerCountLabel, activeRoomCode, relayBadge, pingBadge,
   p2pDisconnected, p2pConnected,
-  onJoin, onLeave, onNickChange,
+  onJoin, onLeave, onNickChange, onToggleReadyLobby,
 }) {
+  let qrVisible = false;
+  let lastQrUrl = '';
+
   function getNick() {
     return nickInput.value.trim() || 'Gracz';
   }
@@ -30,7 +35,41 @@ export function createRoomPanel({
     p2pNotice.textContent = text;
   }
 
+  function getRoomShareUrl(code) {
+    try {
+      const url = new URL(window.location.href);
+      if (code) url.searchParams.set('room', code);
+      return url.toString();
+    } catch {
+      return code ? `?room=${encodeURIComponent(code)}` : window.location.href;
+    }
+  }
+
+  function renderQrIfVisible(code) {
+    if (!roomQrBox || !roomQrCanvas) return;
+    const shouldShow = qrVisible && Boolean(code);
+    roomQrBox.classList.toggle('hidden', !shouldShow);
+    showQrBtn?.setAttribute('aria-expanded', String(shouldShow));
+    showQrBtn?.classList.toggle('active', shouldShow);
+    if (!shouldShow) return;
+    const shareUrl = getRoomShareUrl(code);
+    if (shareUrl !== lastQrUrl || !roomQrCanvas.firstElementChild) {
+      try {
+        renderQrCodeSvg(roomQrCanvas, shareUrl);
+        lastQrUrl = shareUrl;
+        if (roomQrCaption) roomQrCaption.textContent = `Zeskanuj kod QR, aby dołączyć do pokoju ${code}`;
+      } catch (error) {
+        if (roomQrCaption) roomQrCaption.textContent = `Nie udało się wygenerować kodu QR: ${error.message}`;
+      }
+    }
+  }
+
   function setRoomLink(code) {
+    if (!code) {
+      qrVisible = false;
+      lastQrUrl = '';
+      renderQrIfVisible('');
+    }
     try {
       const url = new URL(window.location.href);
       if (code) url.searchParams.set('room', code);
@@ -44,7 +83,7 @@ export function createRoomPanel({
   function render(
     { connecting, online, peerCount: total, code, pingMs = null, quality = 'unknown', relay = 'auto' },
     isHost,
-    { isSeated = true, spectatorMode = false } = {}
+    { isSeated = true, spectatorMode = false, readyLobby = null, canToggleReadyLobby = false } = {}
   ) {
     if (spectatorMode) {
       netPill.className = 'net-pill spectator';
@@ -73,6 +112,7 @@ export function createRoomPanel({
           pingBadge.textContent = `${pingMs} ms • ${QUALITY_LABELS[quality] || ''}`;
         }
       }
+      renderQrIfVisible(code);
     } else {
       netPill.className = 'net-pill offline';
       netPill.textContent = 'Offline';
@@ -82,6 +122,12 @@ export function createRoomPanel({
         pingBadge.className = 'ping-badge';
         pingBadge.textContent = '—';
       }
+      qrVisible = false;
+      renderQrIfVisible('');
+    }
+    if (readyLobbyToggle) {
+      readyLobbyToggle.checked = Boolean(readyLobby?.enabled);
+      readyLobbyToggle.disabled = !online || !isHost || !canToggleReadyLobby;
     }
     p2pDisconnected.classList.toggle('hidden', online || connecting);
     p2pConnected.classList.toggle('hidden', !online && !connecting);
@@ -113,6 +159,15 @@ export function createRoomPanel({
     if (event.key === 'Enter') onJoin(roomCodeInput.value, getRelay());
   });
   leaveRoomBtn.addEventListener('click', onLeave);
+  showQrBtn?.addEventListener('click', () => {
+    const code = activeRoomCode?.textContent?.trim();
+    if (!code || code === '---') return;
+    qrVisible = !qrVisible;
+    renderQrIfVisible(code);
+  });
+  readyLobbyToggle?.addEventListener('change', () => {
+    onToggleReadyLobby?.(readyLobbyToggle.checked);
+  });
   copyLinkBtn.addEventListener('click', async () => {
     const url = window.location.href;
     try {

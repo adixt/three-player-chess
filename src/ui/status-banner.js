@@ -8,8 +8,8 @@ export const DRAW_LABELS = {
   agreement: 'porozumienie graczy',
 };
 
-export function renderStatusBanner(statusBanner, { engine, replayPly, seats, room, paused, aiThinking }) {
-  statusBanner.classList.remove('check', 'winner', 'draw', 'replay', 'thinking');
+export function renderStatusBanner(statusBanner, { engine, replayPly, seats, room, paused, aiThinking, readyLobby }) {
+  statusBanner.classList.remove('check', 'winner', 'draw', 'replay', 'thinking', 'ready');
   if (replayPly !== null) {
     const label = replayPly === 0 ? 'pozycja startowa' : `ruch ${replayPly}/${engine.history.length}`;
     statusBanner.textContent = `Podgląd historii: ${label} (End = na żywo)`;
@@ -24,6 +24,11 @@ export function renderStatusBanner(statusBanner, { engine, replayPly, seats, roo
   if (engine.drawReason !== null) {
     statusBanner.textContent = `Remis — ${DRAW_LABELS[engine.drawReason] || engine.drawReason}`;
     statusBanner.classList.add('draw');
+    return;
+  }
+  if (readyLobby?.waiting) {
+    statusBanner.textContent = 'Lobby gotowości — oczekiwanie na potwierdzenie graczy';
+    statusBanner.classList.add('ready');
     return;
   }
   if (paused) {

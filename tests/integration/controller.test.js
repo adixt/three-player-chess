@@ -425,3 +425,86 @@ test('autosave stores roomCode and roomRelay online and clears roomCode on leave
   assert.equal(saved.roomCode, null);
   assert.equal(saved.roomRelay, null);
 });
+
+test('premove queues before turn, executes automatically when legal and drops when illegal', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'A'), humanSeat('local', 'B'), humanSeat('local', 'C')];
+
+  // Tura białych (0): czarne (1) kolejkują premove d7-d6, czerwone (2) kolejkują premove e11-e10
+  assert.equal(h.game.canPremove(0), false);
+  assert.equal(h.game.canPremove(1), true);
+  assert.equal(h.game.queuePremove({ from: sqId(1, 4, 1), to: sqId(1, 4, 2) }), true);
+  assert.equal(h.game.queuePremove({ from: sqId(2, 4, 1), to: sqId(2, 4, 2) }), true);
+  assert.equal(h.game.getVisiblePremoves().length, 2);
+
+  // Białe grają e2-e4 -> automatycznie odpalają się oba premove'y i tura wraca do białych!
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  assert.equal(h.engine.history.length, 3);
+  assert.equal(h.engine.turn, 0);
+  assert.equal(h.game.getVisiblePremoves().length, 0);
+
+  // Nielegalny premove (pion bije puste pole po skosie) znika bez błędu
+  assert.equal(h.game.queuePremove({ from: sqId(1, 3, 1), to: sqId(1, 4, 2) }), true);
+  h.game.executeMove(h.game.findMove(sqId(0, 3, 1), sqId(0, 3, 2)), 'Q', true);
+  assert.equal(h.engine.history.length, 4);
+  assert.equal(h.engine.turn, 1);
+  assert.equal(h.game.getVisiblePremoves().length, 0);
+});
+
+test('ready lobby gates moves and clock until all seated humans confirm ready', () => {
+  const h = makeHarness({ online: true, selfId: 'a', isHost: true });
+  h.game.seats = [humanSeat('a', 'Host'), humanSeat('b', 'Guest'), botSeat()];
+
+  assert.equal(h.game.setReadyLobbyEnabled(true), true);
+  assert.equal(h.getStatus().readyLobby.waiting, true);
+  assert.equal(h.game.canMove(0), false);
+  assert.equal(h.game.canPremove(1), false);
+
+  // Host potwierdza gotowość -> wciąż czeka na Gościa
+  assert.equal(h.game.handleReadyPeer('a'), true);
+  assert.equal(h.getStatus().readyLobby.waiting, true);
+  assert.equal(h.game.canMove(0), false);
+
+  // Gość potwierdza gotowość -> gra odblokowana
+  assert.equal(h.game.handleReadyPeer('b'), true);
+  assert.equal(h.getStatus().readyLobby.waiting, false);
+  assert.equal(h.game.canMove(0), true);
+});
+
+test('P2P takeback voting requires unanimous agreement and undoes cleanly on consensus', () => {
+  const h = makeHarness({ online: true, selfId: 'a', isHost: true });
+  h.game.seats = [humanSeat('a', 'Host'), humanSeat('b', 'Guest'), botSeat()];
+
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  assert.equal(h.engine.history.length, 1);
+
+  // Prośba Hosta nie cofa od razu — czeka na Gościa
+  h.game.undo();
+  assert.equal(h.engine.history.length, 1);
+  assert.deepEqual(h.getStatus().takeback.votes, [true, false, false]);
+
+  // Gość odrzuca
+  assert.equal(h.game.handleTakebackPeer('b', 'decline'), true);
+  assert.deepEqual(h.getStatus().takeback.votes, [false, false, false]);
+  assert.equal(h.engine.history.length, 1);
+
+  // Gość prosi, Host akceptuje -> ruch cofnięty
+  assert.equal(h.game.handleTakebackPeer('b', 'toggle'), false);
+  assert.equal(h.game.handleTakebackPeer('a', 'accept'), true);
+  assert.equal(h.engine.history.length, 0);
+  assert.equal(h.engine.turn, 0);
+});
+
+test('custom time control awards elimination bonus on resign and checkmate', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'A'), humanSeat('local', 'B'), humanSeat('local', 'C')];
+  h.game.changeTimeControl('180|2|30');
+  assert.equal(h.getStatus().elimBonusSec, 30);
+
+  // Poddanie Białych w grze 3-osobowej dodaje +30s pozostałym graczom (Czarnym i Czerwonym)
+  h.game.resignLocal();
+  const status = h.getStatus();
+  assert.equal(status.clocksMs[1], 210_000);
+  assert.equal(status.clocksMs[2], 210_000);
+  assert.ok(h.messages.some((m) => m.includes('+30s bonusu za eliminację')));
+});

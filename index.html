@@ -40,6 +40,7 @@
             <option value="900|10">15 + 10</option>
           </select>
         </label>
+        <button type="button" id="customTimeBtn" class="btn btn-sm" title="Własna kontrola czasu i bonus za eliminację">Własny…</button>
 
         <label class="toggle" title="Automatycznie obracaj planszę w trybie lokalnym">
           <input type="checkbox" id="autoRotateToggle" checked />
@@ -66,6 +67,7 @@
           <button type="button" id="exitSpectatorBtn" class="btn btn-xs btn-primary">Nowa partia</button>
         </div>
         <div id="statusBanner" class="status-banner">Tura: Białe</div>
+        <div id="premoveBanner" class="premove-banner hidden" aria-live="polite"></div>
         <div id="evalBar" class="eval-bar hidden" aria-label="Ocena pozycji dla 3 graczy">
           <div id="evalBarTrack" class="eval-track">
             <span class="eval-seg eval-seg-p0" style="width: 33.4%"></span>
@@ -97,7 +99,7 @@
         </div>
         <div id="boardHelperInfo" class="board-helper-info hidden">Najedź lub stuknij pole, aby sprawdzić atakujących.</div>
         <div class="board-footer">
-          <span>Przeciągnij figurę (Drag &amp; Drop) lub kliknij pola</span>
+          <span>Przeciągnij figurę (Drag &amp; Drop), kliknij pola lub zaplanuj premove</span>
           <span>PPM: strzałki (Shift=czerw., Alt=nieb., Ctrl=burszt.)</span>
         </div>
       </section>
@@ -144,10 +146,19 @@
               <span>Przekaźnik: <strong id="relayBadge">—</strong></span>
               <span id="pingBadge" class="ping-badge">—</span>
             </div>
-            <div class="p2p-row btn-pair">
+            <div class="p2p-row btn-trio">
               <button type="button" id="copyLinkBtn" class="btn btn-primary">Kopiuj link</button>
+              <button type="button" id="showQrBtn" class="btn" aria-expanded="false">Kod QR</button>
               <button type="button" id="leaveRoomBtn" class="btn btn-danger">Opuść</button>
             </div>
+            <div id="roomQrBox" class="room-qr-box hidden">
+              <div id="roomQrCanvas" class="room-qr-canvas"></div>
+              <div id="roomQrCaption" class="room-qr-caption">Zeskanuj kod QR, aby dołączyć</div>
+            </div>
+            <label class="toggle lobby-toggle" title="Zegar i ruchy poczekają, aż wszyscy gracze klikną Gotowy">
+              <input type="checkbox" id="readyLobbyToggle" />
+              <span>Lobby gotowości (przycisk „Gotowy”)</span>
+            </label>
           </div>
           <div id="p2pNotice" class="p2p-notice"></div>
         </div>
@@ -160,6 +171,8 @@
           </div>
           <div id="playersList" class="players-list"></div>
 
+          <div id="readyLobbyBar" class="ready-lobby-bar hidden"></div>
+          <div id="takebackOfferBar" class="takeback-offer-bar hidden"></div>
           <div id="drawOfferBar" class="draw-offer-bar hidden"></div>
           <div class="game-actions">
             <button type="button" id="drawBtn" class="btn">Zaproponuj remis</button>
@@ -254,6 +267,7 @@
             <li><strong>Strzałki taktyczne:</strong> przytrzymaj prawy przycisk myszy i przeciągnij między polami (LPM czyści).</li>
             <li><strong>Replay i zapis partii:</strong> kliknij ruch lub użyj strzałek <code>←</code> / <code>→</code> / <code>Home</code> / <code>End</code>. Możesz też kopiować/wklejać <code>FEN3</code> / <code>PGN3</code> i udostępniać link powtórki.</li>
             <li><strong>Warianty zasad:</strong> <em>Klasyczny</em> (figury znikają), <em>Martwe przeszkody</em> (szare pionki zostają do bicia) oraz <em>Nagła śmierć</em> (pierwszy mat kończy partię).</li>
+            <li><strong>Premove, Cofnięcie i Zegar:</strong> możesz zakolejkować ruch przed swoją turą (PPM / Esc anuluje), głosować za cofnięciem ruchu w P2P, włączyć lobby gotowości lub ustawić własny limit czasu z bonusem za eliminację.</li>
           </ul>
         </div>
       </aside>
@@ -304,6 +318,43 @@
         <button type="button" id="resumeRoomBtn" class="btn btn-primary hidden">Wróć do pokoju</button>
         <button type="button" id="resumeGameBtn" class="btn btn-primary">Wznów partię</button>
         <button type="button" id="discardSaveBtn" class="btn">Nowa gra</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal własnej kontroli czasu -->
+  <div id="timeControlModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="timeControlTitle">
+    <div class="modal-card modal-wide">
+      <h3 id="timeControlTitle">Własna kontrola czasu</h3>
+      <div class="custom-time-presets">
+        <button type="button" class="btn btn-xs" data-tc-preset="60|0">1 + 0</button>
+        <button type="button" class="btn btn-xs" data-tc-preset="180|0|15">3 + 0 (+15s/elim)</button>
+        <button type="button" class="btn btn-xs" data-tc-preset="300|3|30">5 + 3 (+30s/elim)</button>
+        <button type="button" class="btn btn-xs" data-tc-preset="600|0|60">10 + 0 (+60s/elim)</button>
+      </div>
+      <div class="custom-time-grid">
+        <label class="custom-time-field">
+          <span>Minuty (0–180)</span>
+          <input type="number" id="customMinutesInput" class="text-input mono" min="0" max="180" value="5" />
+        </label>
+        <label class="custom-time-field">
+          <span>Sekundy (0–59)</span>
+          <input type="number" id="customSecondsInput" class="text-input mono" min="0" max="59" value="0" />
+        </label>
+        <label class="custom-time-field">
+          <span>Inkrement (s)</span>
+          <input type="number" id="customIncrementInput" class="text-input mono" min="0" max="300" value="3" />
+        </label>
+        <label class="custom-time-field">
+          <span>Bonus za eliminację (s)</span>
+          <input type="number" id="customElimBonusInput" class="text-input mono" min="0" max="300" value="0" />
+        </label>
+      </div>
+      <div id="customTimePreview" class="custom-time-preview">Podgląd: 5 + 3</div>
+      <p class="custom-time-hint">Ustaw 0 min i 0 s dla gry bez limitu czasu. Bonus sekundowy trafia do gracza po wyeliminowaniu przeciwnika (lub pozostałych przy rezygnacji / czasie).</p>
+      <div class="modal-actions">
+        <button type="button" id="customTimeApplyBtn" class="btn btn-primary">Zastosuj</button>
+        <button type="button" id="customTimeCancelBtn" class="btn">Anuluj (Esc)</button>
       </div>
     </div>
   </div>

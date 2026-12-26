@@ -24,6 +24,7 @@ import { createNotationDialog } from './ui/notation-dialog.js';
 import { createPromotionDialog } from './ui/promotion-dialog.js';
 import { createResumeDialog } from './ui/resume-dialog.js';
 import { createRoomPanel } from './ui/room-panel.js';
+import { createTimeControlDialog, syncTimeControlSelect } from './ui/time-control-dialog.js';
 
 const byId = (id) => document.getElementById(id);
 const elements = (...ids) => Object.fromEntries(ids.map((id) => [id, byId(id)]));
@@ -58,7 +59,10 @@ function stripRoomParam() {
 const graph = buildMoveGraph();
 const preferences = createPreferencesStorage();
 const prefs = preferences.load();
-const controls = elements('autoRotateToggle', 'timeControlSelect', 'variantSelect', 'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn');
+const controls = elements(
+  'autoRotateToggle', 'timeControlSelect', 'customTimeBtn', 'variantSelect',
+  'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn'
+);
 const relaySelect = byId('relaySelect');
 
 controls.autoRotateToggle.checked = prefs.autoRotate;
@@ -202,16 +206,22 @@ const board = createBoardView({
   engine,
   getDisplayState: () => game.getDisplayState(),
   canMove: (owner) => game.canMove(owner),
+  canPremove: (owner) => game.canPremove(owner),
+  getPremoves: () => game.getVisiblePremoves(),
   onMove: (move) => game.playLocalMove(move),
-  isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen(),
+  onPremove: (move) => game.queuePremove(move),
+  onCancelPremove: () => game.cancelPremoves(),
+  isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen() || timeControlDialog.isOpen(),
   onInspectSquare: formatAttackersInfo,
 });
 const roomPanel = createRoomPanel({
-  ...elements('nickInput', 'roomCodeInput', 'relaySelect', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'leaveRoomBtn'),
+  ...elements('nickInput', 'roomCodeInput', 'relaySelect', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'showQrBtn', 'leaveRoomBtn'),
+  ...elements('roomQrBox', 'roomQrCanvas', 'roomQrCaption', 'readyLobbyToggle'),
   ...elements('p2pNotice', 'netPill', 'roomRoleTag', 'peerCountLabel', 'activeRoomCode', 'relayBadge', 'pingBadge', 'p2pDisconnected', 'p2pConnected'),
   onJoin: (code, relay) => online.join(code, relay),
   onLeave: () => online.leave(),
   onNickChange: (nick) => online.changeNick(nick),
+  onToggleReadyLobby: (enabled) => game.setReadyLobbyEnabled(enabled),
 });
 createMobileTabs({ nav: byId('mobileTabs'), sidebar: byId('sidebar') });
 const chat = createChatPanel({
@@ -224,7 +234,8 @@ const chat = createChatPanel({
 const gamePanel = createGamePanel({
   ...controls,
   ...elements(
-    'statusBanner', 'spectatorBar', 'playersList', 'seriesBoard', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
+    'statusBanner', 'spectatorBar', 'premoveBanner', 'playersList', 'seriesBoard', 'aiLevelLabel',
+    'readyLobbyBar', 'takebackOfferBar', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
     'replayStartBtn', 'replayPrevBtn', 'replayNextBtn', 'replayEndBtn', 'shareReplayBtn',
   ),
   moveHistoryEl: byId('moveHistory'),
@@ -233,6 +244,10 @@ const gamePanel = createGamePanel({
   onSeatAction: (id, action) => online.requestSeatChange(id, action),
   onDrawVote: (id) => online.requestDraw('accept', id),
   onDeclineDraw: () => online.requestDraw('decline'),
+  onTakebackVote: (action) => online.requestTakeback(action),
+  onDeclineTakeback: () => online.requestTakeback('decline'),
+  onToggleReady: (seatId) => online.requestReady(seatId),
+  onCancelPremove: () => game.cancelPremoves(),
   onSelectPly: (ply) => game.setReplayPly(ply),
   onResetSeries: () => game.resetSeries(),
 });
@@ -289,7 +304,12 @@ const game = createGameController({
       const isHost = online.isHost();
       const isSeated = !room.online || state.seats.some((s) => s.kind === 'human' && s.peerId === room.selfId);
       gamePanel.render({ ...state, room, isHost, nick: roomPanel.getNick() });
-      roomPanel.render(room, isHost, { isSeated, spectatorMode: state.spectatorMode });
+      roomPanel.render(room, isHost, {
+        isSeated,
+        spectatorMode: state.spectatorMode,
+        readyLobby: state.readyLobby,
+        canToggleReadyLobby: state.engine.history.length === 0 && !state.engine.isGameOver && !state.spectatorMode,
+      });
       syncAnalysis(state);
     },
     updateClock: gamePanel.updateClock,
@@ -310,7 +330,7 @@ const game = createGameController({
     },
     syncControls(level, timeControl, variant) {
       controls.aiLevelSlider.value = String(level);
-      controls.timeControlSelect.value = timeControl;
+      syncTimeControlSelect(controls.timeControlSelect, timeControl);
       if (variant) controls.variantSelect.value = variant;
     },
   },
@@ -323,6 +343,18 @@ const game = createGameController({
 });
 const online = createGameConnection({
   connect: connectTrystero, game, board, panel: roomPanel, chat, playTone: sounds.play,
+});
+const timeControlDialog = createTimeControlDialog({
+  modal: byId('timeControlModal'),
+  minutesInput: byId('customMinutesInput'),
+  secondsInput: byId('customSecondsInput'),
+  incrementInput: byId('customIncrementInput'),
+  elimBonusInput: byId('customElimBonusInput'),
+  previewEl: byId('customTimePreview'),
+  presetButtons: [...document.querySelectorAll('[data-tc-preset]')],
+  applyBtn: byId('customTimeApplyBtn'),
+  cancelBtn: byId('customTimeCancelBtn'),
+  onApply: (value) => game.changeTimeControl(value),
 });
 const notationDialog = createNotationDialog({
   modal: byId('importModal'),
@@ -376,6 +408,7 @@ function copyNotation(kind) {
 }
 
 controls.timeControlSelect.addEventListener('change', () => game.changeTimeControl(controls.timeControlSelect.value));
+controls.customTimeBtn?.addEventListener('click', () => timeControlDialog.open(game.timeControl));
 controls.variantSelect.addEventListener('change', () => {
   const variant = controls.variantSelect.value;
   preferences.save({ variant });
@@ -394,7 +427,7 @@ controls.soundBtn.addEventListener('click', () => {
   controls.soundBtn.textContent = `Dźwięk: ${enabled ? 'Wł' : 'Wył'}`;
 });
 controls.pauseBtn.addEventListener('click', game.togglePause);
-controls.undoBtn.addEventListener('click', game.undo);
+controls.undoBtn.addEventListener('click', () => online.requestTakeback('toggle'));
 controls.resetBtn.addEventListener('click', game.reset);
 byId('drawBtn').addEventListener('click', () => online.requestDraw('toggle'));
 byId('resignBtn').addEventListener('click', () => online.requestResign());
@@ -454,10 +487,11 @@ arrowPalette.querySelectorAll('[data-arrow-color]').forEach((btn) => {
 byId('clearArrowsBtn').addEventListener('click', () => board.clearAnnotations());
 
 bindReplayShortcuts({
-  isBlocked: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen(),
+  isBlocked: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen() || timeControlDialog.isOpen(),
   onStep: (delta) => game.stepReplay(delta),
   onStart: () => game.setReplayPly(0),
   onEnd: () => game.exitReplay(),
+  onEscape: () => game.cancelPremoves(),
 });
 
 const hasSavedProgress = (saved) => saved && (saved.state?.history?.length > 0 || saved.state?.initialFen);

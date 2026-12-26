@@ -1,4 +1,5 @@
 import { createArrowDefs, renderBoardAnnotations, renderEngineHintArrow } from './board-annotations.js';
+import { animatePieceNodes, computeMoveAnimations, prefersReducedMotion } from './board-animation.js';
 import { buildGeometry, pointInQuad } from './board-geometry.js';
 import { renderAttackOverlay, renderRosetteGuides } from './board-helpers-layer.js';
 import { PIECE_SVG } from './piece-icons.js';
@@ -8,6 +9,8 @@ export function createBoardGraphics(svg, viewButtons) {
   const geo = buildGeometry();
   let boardRotation = 0;
   let ghost = null;
+  let lastAnimatedSig = null;
+  let cancelAnimation = null;
   let rotatorGroup, overlayGroup, helperGroup, hintsGroup, piecesGroup, engineHintGroup, annotationGroup, labelsGroup, dragLayer;
 
   function initBoardSvg() {
@@ -122,13 +125,29 @@ export function createBoardGraphics(svg, viewButtons) {
     );
   }
 
-  function renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState) {
+  function renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets) {
     overlayGroup.innerHTML = '';
     hintsGroup.innerHTML = '';
 
     if (engine.lastMove) {
       addOverlay(engine.lastMove.from, 'overlay-last');
       addOverlay(engine.lastMove.to, 'overlay-last');
+    }
+
+    for (const pm of premoves) {
+      addOverlay(pm.from, 'overlay-premove');
+      addOverlay(pm.to, 'overlay-premove');
+      const a = geo.squares[pm.from].center;
+      const b = geo.squares[pm.to].center;
+      hintsGroup.appendChild(
+        createSvgEl('line', {
+          x1: a.x.toFixed(2),
+          y1: a.y.toFixed(2),
+          x2: b.x.toFixed(2),
+          y2: b.y.toFixed(2),
+          class: 'premove-line',
+        })
+      );
     }
 
     for (let p = 0; p < 3; p++) {
@@ -139,7 +158,7 @@ export function createBoardGraphics(svg, viewButtons) {
     }
 
     if (selectedSq === null) return;
-    addOverlay(selectedSq, 'overlay-selected');
+    addOverlay(selectedSq, premoveTargets.length > 0 && legalMovesForSelected.length === 0 ? 'overlay-premove' : 'overlay-selected');
 
     for (const mv of legalMovesForSelected) {
       if (dragState?.active && dragState.hoverSq === mv.to) {
@@ -152,10 +171,29 @@ export function createBoardGraphics(svg, viewButtons) {
           : createSvgEl('circle', { cx: x, cy: y, r: 5.5, class: 'move-dot' })
       );
     }
+
+    for (const pm of premoveTargets) {
+      if (dragState?.active && dragState.hoverSq === pm.to) {
+        addOverlay(pm.to, 'overlay-premove');
+      }
+      const { x, y } = geo.squares[pm.to].center;
+      hintsGroup.appendChild(createSvgEl('circle', { cx: x, cy: y, r: 5, class: 'premove-dot' }));
+    }
   }
 
-  function renderPieces(engine, dragState) {
+  function renderPieces(engine, dragState, { skipAnimation = false, ply = 0 } = {}) {
+    if (cancelAnimation) {
+      cancelAnimation();
+      cancelAnimation = null;
+    }
+
+    const skip = skipAnimation || prefersReducedMotion() || Boolean(dragState?.active);
+    const { sig, animations } = computeMoveAnimations(lastAnimatedSig, engine.lastMove, ply, engine.board, { skip });
+    lastAnimatedSig = sig;
+
     piecesGroup.innerHTML = '';
+    const animatedEntries = [];
+
     for (let id = 0; id < 96; id++) {
       const piece = engine.board[id];
       if (!piece) continue;
@@ -163,6 +201,7 @@ export function createBoardGraphics(svg, viewButtons) {
       const isOrigin = dragState?.active && dragState.fromSq === id;
       const g = createSvgEl('g', {
         class: `piece-group piece-p${piece.owner} upright-item${isOrigin ? ' dragging-origin' : ''}`,
+        'data-piece-sq': id,
         'data-x': x.toFixed(2),
         'data-y': y.toFixed(2),
         transform: `translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${-boardRotation})`,
@@ -171,6 +210,21 @@ export function createBoardGraphics(svg, viewButtons) {
       scaleWrap.innerHTML = PIECE_SVG[piece.type];
       g.appendChild(scaleWrap);
       piecesGroup.appendChild(g);
+
+      const transition = animations.get(id);
+      if (transition) {
+        animatedEntries.push({
+          node: g,
+          fromPos: geo.squares[transition.fromSq].center,
+          toPos: geo.squares[transition.toSq].center,
+        });
+      }
+    }
+
+    if (animatedEntries.length > 0) {
+      cancelAnimation = animatePieceNodes(animatedEntries, {
+        getBoardRotation: () => boardRotation,
+      });
     }
   }
 
@@ -181,12 +235,13 @@ export function createBoardGraphics(svg, viewButtons) {
   function render({
     engine, graph, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag,
     showRosette = false, showAttackers = false, inspectedSq = null, engineHint = null,
+    premoves = [], premoveTargets = [], skipAnimation = false, ply = 0,
   }) {
-    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState);
+    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets);
     helperGroup.innerHTML = '';
     renderRosetteGuides(helperGroup, geo.squares, showRosette);
     renderAttackOverlay(helperGroup, geo.squares, engine, graph || engine.graph, showAttackers, inspectedSq);
-    renderPieces(engine, dragState);
+    renderPieces(engine, dragState, { skipAnimation, ply });
     renderEngineHintArrow(engineHintGroup, geo.squares, engineHint);
     renderAnnotations(annotations, arrowDrag);
   }

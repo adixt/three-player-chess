@@ -2,16 +2,24 @@ import { AI_LEVELS } from '../ai/levels.js';
 import { formatClock } from '../game/chess-clock.js';
 import { renderDrawAndGameActions } from './draw-controls.js';
 import { renderMoveHistory } from './history-view.js';
+import {
+  renderPremoveBanner,
+  renderReadyLobbyBar,
+  renderTakebackControls,
+} from './lobby-and-takeback-controls.js';
 import { renderPlayerCards } from './player-cards.js';
 import { renderSeriesBoard } from './series-board.js';
 import { renderStatusBanner } from './status-banner.js';
+import { syncTimeControlSelect } from './time-control-dialog.js';
 
 export function createGamePanel({
-  statusBanner, spectatorBar, playersList, seriesBoard, moveHistoryEl, moveCountEl,
-  drawOfferBar, drawBtn, resignBtn, rematchBtn,
+  statusBanner, spectatorBar, premoveBanner, playersList, seriesBoard, moveHistoryEl, moveCountEl,
+  readyLobbyBar, takebackOfferBar, drawOfferBar, drawBtn, resignBtn, rematchBtn,
   replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
-  undoBtn, resetBtn, timeControlSelect, variantSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
-  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw, onSelectPly, onResetSeries,
+  undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, aiLevelSlider, aiLevelLabel, pauseBtn,
+  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw,
+  onTakebackVote, onDeclineTakeback, onToggleReady, onCancelPremove,
+  onSelectPly, onResetSeries,
 }) {
   function render(rawState) {
     const state = {
@@ -20,6 +28,7 @@ export function createGamePanel({
       replayPly: rawState.replayPly ?? null,
       drawVotes: rawState.drawVotes || [false, false, false],
       actionSeat: rawState.actionSeat ?? -1,
+      mySeat: rawState.mySeat ?? -1,
       spectatorMode: !!rawState.spectatorMode,
     };
 
@@ -27,7 +36,14 @@ export function createGamePanel({
       spectatorBar.classList.toggle('hidden', !state.spectatorMode);
     }
     renderStatusBanner(statusBanner, state);
+    renderPremoveBanner({ premoveBanner }, state.premoves, { onCancelPremove });
     renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction });
+    renderReadyLobbyBar({ readyLobbyBar }, state, { onToggleReady });
+    renderTakebackControls(
+      { takebackOfferBar, undoBtn },
+      state,
+      { onTakebackVote, onDeclineTakeback }
+    );
     renderDrawAndGameActions(
       { drawOfferBar, drawBtn, resignBtn, rematchBtn },
       state,
@@ -45,9 +61,10 @@ export function createGamePanel({
     );
 
     const allowHostControls = state.isHost && !state.spectatorMode;
-    undoBtn.disabled = !allowHostControls || state.engine.snapshots.length === 0;
     resetBtn.disabled = !state.isHost;
     timeControlSelect.disabled = !allowHostControls;
+    if (state.timeControl) syncTimeControlSelect(timeControlSelect, state.timeControl);
+    if (customTimeBtn) customTimeBtn.disabled = !allowHostControls;
     aiLevelSlider.disabled = !allowHostControls;
     pauseBtn.disabled = !allowHostControls;
     pauseBtn.textContent = state.paused ? 'Wznów' : 'Pauza';

@@ -174,7 +174,9 @@
   margin-top: 8px;
 }
 
-.draw-offer-bar {
+.draw-offer-bar,
+.takeback-offer-bar,
+.ready-lobby-bar {
   margin-top: 10px;
   padding: 8px 10px;
   border-radius: 8px;
@@ -185,6 +187,28 @@
   gap: 6px;
 }
 
+.takeback-offer-bar {
+  background: rgba(212, 163, 89, 0.13);
+  border-color: rgba(212, 163, 89, 0.48);
+}
+
+.ready-lobby-bar {
+  background: rgba(65, 198, 92, 0.12);
+  border-color: rgba(65, 198, 92, 0.46);
+}
+
+.offer-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn-ready-done {
+  border-color: rgba(92, 184, 92, 0.65);
+  background: rgba(92, 184, 92, 0.22);
+  color: #c8f5c8;
+}
+
 .draw-offer-head {
   display: flex;
   align-items: center;
@@ -193,6 +217,14 @@
   font-size: 0.78rem;
   color: #cfe7fc;
   font-weight: 600;
+}
+
+.takeback-offer-bar .draw-offer-head {
+  color: #f6dcb0;
+}
+
+.ready-lobby-bar .draw-offer-head {
+  color: #c8f5d0;
 }
 
 .draw-offer-votes {
