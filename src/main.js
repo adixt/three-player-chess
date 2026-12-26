@@ -1,14 +1,21 @@
+import { createAnalyzer } from './ai/analyzer.js';
 import { getSquareAttackers } from './chess/board-helpers.js';
 import { Chess3Engine } from './chess/engine.js';
 import { buildMoveGraph } from './chess/move-graph.js';
 import { PLAYERS } from './chess/players.js';
 import { fromId, yaltaLabel } from './chess/squares.js';
+import { createGameArchive } from './game/archive.js';
 import { createGameController } from './game/controller.js';
+import { createPreferencesStorage } from './game/preferences.js';
 import { createGameStorage } from './game/storage.js';
-import { createGameConnection } from './online/game-connection.js';
+import { createGameConnection, HOST_ROOM_SESSION_KEY } from './online/game-connection.js';
+import { normalizeRoomCode } from './online/room.js';
 import { connectTrystero } from './online/trystero.js';
+import { renderArchiveList } from './ui/archive-view.js';
 import { createBoardView } from './ui/board-view.js';
 import { createChatPanel } from './ui/chat-panel.js';
+import { createEvalBar } from './ui/eval-bar.js';
+import { createEvalChart } from './ui/eval-chart.js';
 import { createGamePanel } from './ui/game-panel.js';
 import { createGameSounds } from './ui/game-sounds.js';
 import { bindReplayShortcuts } from './ui/keyboard-shortcuts.js';
@@ -20,10 +27,149 @@ import { createRoomPanel } from './ui/room-panel.js';
 
 const byId = (id) => document.getElementById(id);
 const elements = (...ids) => Object.fromEntries(ids.map((id) => [id, byId(id)]));
-const engine = new Chess3Engine(buildMoveGraph());
-const sounds = createGameSounds();
-const storage = createGameStorage();
+
+function readSessionKey(key) {
+  try {
+    return globalThis.sessionStorage?.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+function clearSessionKey(key) {
+  try {
+    globalThis.sessionStorage?.removeItem(key);
+  } catch {
+    // Ignoruj ograniczenia sessionStorage
+  }
+}
+
+function stripRoomParam() {
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('room')) return;
+    url.searchParams.delete('room');
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // Ignoruj ograniczenia przeglądarki
+  }
+}
+
+const graph = buildMoveGraph();
+const preferences = createPreferencesStorage();
+const prefs = preferences.load();
 const controls = elements('autoRotateToggle', 'timeControlSelect', 'variantSelect', 'aiLevelSlider', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn');
+const relaySelect = byId('relaySelect');
+
+controls.autoRotateToggle.checked = prefs.autoRotate;
+if (relaySelect) relaySelect.value = prefs.relay;
+controls.variantSelect.value = prefs.variant;
+controls.soundBtn.textContent = `Dźwięk: ${prefs.soundEnabled ? 'Wł' : 'Wył'}`;
+
+const engine = new Chess3Engine(graph, { variant: prefs.variant });
+const sounds = createGameSounds(prefs.soundEnabled);
+const storage = createGameStorage();
+const archive = createGameArchive();
+
+let showEngineHint = true;
+let lastPosKey = '';
+let lastGameKey = '';
+let lastPosAnalysis = null;
+let lastGameAnalysis = null;
+let lastChartPly = 0;
+
+function updateEngineHintArrow() {
+  const showArrow = showEngineHint && lastPosAnalysis?.bestMove && (game.isReplaying() || game.isSpectator() || engine.isGameOver);
+  board.setEngineHint(showArrow ? lastPosAnalysis.bestMove : null);
+}
+
+const evalBar = createEvalBar({
+  container: byId('evalBar'),
+  barEl: byId('evalBarTrack'),
+  labelsEl: byId('evalScores'),
+  hintLabelEl: byId('evalHintText'),
+  hintToggleBtn: byId('evalHintToggleBtn'),
+  onToggleHint() {
+    showEngineHint = !showEngineHint;
+    evalBar.syncToggle(showEngineHint);
+    updateEngineHintArrow();
+  },
+});
+
+const evalChart = createEvalChart({
+  container: byId('evalChartPanel'),
+  svg: byId('evalChartSvg'),
+  summaryEl: byId('postGameSummary'),
+  onSelectPly: (ply) => game.setReplayPly(ply),
+});
+
+const analyzer = createAnalyzer({
+  graph,
+  onPositionResult({ result }) {
+    lastPosAnalysis = result;
+    evalBar.render(result, { showHint: showEngineHint });
+    updateEngineHintArrow();
+  },
+  onGameResult({ result }) {
+    lastGameAnalysis = result;
+    evalChart.render({
+      points: result.points,
+      summary: result.summary,
+      curPly: lastChartPly,
+      engine,
+    });
+  },
+});
+
+function syncAnalysis(state) {
+  const analysisActive = state.replayPly !== null || state.engine.isGameOver || state.spectatorMode;
+  if (!analysisActive) {
+    analyzer.cancel();
+    lastPosKey = '';
+    lastGameKey = '';
+    lastPosAnalysis = null;
+    lastGameAnalysis = null;
+    evalBar.setVisible(false);
+    evalChart.setVisible(false);
+    board.setEngineHint(null);
+    return;
+  }
+
+  evalBar.setVisible(true);
+  const curPly = state.replayPly === null ? state.engine.history.length : state.replayPly;
+  lastChartPly = curPly;
+  const frame = game.getReplayFrame(curPly);
+  const posKey = frame
+    ? `${curPly}|${frame.b}|${frame.turn}|${frame.winner ?? ''}|${frame.drawReason ?? ''}|${frame.variant || 'classic'}`
+    : '';
+  if (frame && posKey !== lastPosKey) {
+    lastPosKey = posKey;
+    evalBar.setLoading(true);
+    analyzer.analyzePosition(curPly, frame, { depth: 2, timeMs: 220, qDepth: 2 });
+  }
+
+  const totalMoves = state.engine.history.length;
+  if (totalMoves > 0) {
+    evalChart.setVisible(true);
+    const lastFrame = game.getReplayFrame(totalMoves);
+    const gameKey = `${totalMoves}|${state.engine.variant}|${state.engine.winner ?? ''}|${state.engine.drawReason ?? ''}|${lastFrame?.b || ''}`;
+    if (gameKey !== lastGameKey) {
+      lastGameKey = gameKey;
+      analyzer.analyzeGame(gameKey, state.engine.timeline, state.engine.history);
+    } else if (lastGameAnalysis) {
+      evalChart.render({
+        points: lastGameAnalysis.points,
+        summary: lastGameAnalysis.summary,
+        curPly,
+        engine: state.engine,
+      });
+    }
+  } else {
+    lastGameKey = '';
+    lastGameAnalysis = null;
+    evalChart.setVisible(false);
+  }
+}
 
 const promotion = createPromotionDialog({
   modal: byId('promoModal'),
@@ -78,7 +224,7 @@ const chat = createChatPanel({
 const gamePanel = createGamePanel({
   ...controls,
   ...elements(
-    'statusBanner', 'spectatorBar', 'playersList', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
+    'statusBanner', 'spectatorBar', 'playersList', 'seriesBoard', 'aiLevelLabel', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
     'replayStartBtn', 'replayPrevBtn', 'replayNextBtn', 'replayEndBtn', 'shareReplayBtn',
   ),
   moveHistoryEl: byId('moveHistory'),
@@ -88,10 +234,55 @@ const gamePanel = createGamePanel({
   onDrawVote: (id) => online.requestDraw('accept', id),
   onDeclineDraw: () => online.requestDraw('decline'),
   onSelectPly: (ply) => game.setReplayPly(ply),
+  onResetSeries: () => game.resetSeries(),
 });
 
+async function copyText(text, okMsg, fallbackMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    chat.system(okMsg);
+  } catch {
+    notationDialog.open(text, fallbackMsg);
+  }
+}
+
+function renderArchive() {
+  renderArchiveList(
+    {
+      listEl: byId('archiveList'),
+      countEl: byId('archiveCount'),
+      clearBtn: byId('clearArchiveBtn'),
+    },
+    archive.list(),
+    {
+      onOpen(entry) {
+        try {
+          game.openArchivedGame(entry);
+        } catch (error) {
+          chat.system(`Nie udało się otworzyć partii z archiwum: ${error.message}`);
+        }
+      },
+      onExportPgn(entry) {
+        copyText(
+          entry.pgn,
+          'Skopiowano zapis PGN3 partii z archiwum.',
+          'Schowek niedostępny — skopiuj zapis PGN3 ręcznie.'
+        );
+      },
+      onDelete(id) {
+        archive.remove(id);
+        renderArchive();
+      },
+      onClear() {
+        archive.clear();
+        renderArchive();
+      },
+    }
+  );
+}
+
 const game = createGameController({
-  engine, board, promotion, storage,
+  engine, board, promotion, storage, archive,
   view: {
     renderStatus(state) {
       const room = online.status();
@@ -99,11 +290,13 @@ const game = createGameController({
       const isSeated = !room.online || state.seats.some((s) => s.kind === 'human' && s.peerId === room.selfId);
       gamePanel.render({ ...state, room, isHost, nick: roomPanel.getNick() });
       roomPanel.render(room, isHost, { isSeated, spectatorMode: state.spectatorMode });
+      syncAnalysis(state);
     },
     updateClock: gamePanel.updateClock,
     isAutoRotateEnabled: () => controls.autoRotateToggle.checked,
     playTone: sounds.play,
     onSystemMessage: chat.system,
+    onArchiveChange: renderArchive,
     onTimeout: (owner) => chat.system(`${PLAYERS[owner].name} przekroczyli czas i odpadają z gry!`),
     onResign: (owner) => chat.system(`${PLAYERS[owner].name} poddali partię i odpadają z gry.`),
     onExitSpectator() {
@@ -148,32 +341,57 @@ const notationDialog = createNotationDialog({
 const resumeDialog = createResumeDialog({
   modal: byId('resumeModal'),
   summaryEl: byId('resumeSummary'),
+  resumeRoomBtn: byId('resumeRoomBtn'),
   resumeBtn: byId('resumeGameBtn'),
   discardBtn: byId('discardSaveBtn'),
-  onResume: (data) => game.restoreSaved(data),
-  onDiscard: () => {
+  onResumeRoom(data) {
+    game.restoreSaved(data);
+    online.join(data.roomCode, data.roomRelay || roomPanel.getRelay(), {
+      restoreHostState: true,
+      savedSeats: data.seats,
+    });
+  },
+  onResume(data) {
+    stripRoomParam();
+    clearSessionKey(HOST_ROOM_SESSION_KEY);
+    game.restoreSaved(data);
+  },
+  onDiscard() {
+    stripRoomParam();
+    clearSessionKey(HOST_ROOM_SESSION_KEY);
     game.discardSaved();
     game.changeTimeControl(controls.timeControlSelect.value);
     game.maybeTriggerBot();
   },
 });
 
-async function copyNotation(kind) {
+function copyNotation(kind) {
   const text = kind === 'fen3' ? game.exportFen() : game.exportPgn();
   const label = kind === 'fen3' ? 'FEN3' : 'PGN3';
-  try {
-    await navigator.clipboard.writeText(text);
-    chat.system(`Skopiowano zapis ${label} do schowka.`);
-  } catch {
-    notationDialog.open(text, `Schowek niedostępny — skopiuj zapis ${label} ręcznie.`);
-  }
+  copyText(
+    text,
+    `Skopiowano zapis ${label} do schowka.`,
+    `Schowek niedostępny — skopiuj zapis ${label} ręcznie.`
+  );
 }
 
 controls.timeControlSelect.addEventListener('change', () => game.changeTimeControl(controls.timeControlSelect.value));
-controls.variantSelect.addEventListener('change', () => game.changeVariant(controls.variantSelect.value));
+controls.variantSelect.addEventListener('change', () => {
+  const variant = controls.variantSelect.value;
+  preferences.save({ variant });
+  game.changeVariant(variant);
+});
 controls.aiLevelSlider.addEventListener('input', () => game.changeAILevel(Number(controls.aiLevelSlider.value)));
+controls.autoRotateToggle.addEventListener('change', () => {
+  preferences.save({ autoRotate: controls.autoRotateToggle.checked });
+});
+relaySelect?.addEventListener('change', () => {
+  preferences.save({ relay: relaySelect.value });
+});
 controls.soundBtn.addEventListener('click', () => {
-  controls.soundBtn.textContent = `Dźwięk: ${sounds.toggle() ? 'Wł' : 'Wył'}`;
+  const enabled = sounds.toggle();
+  preferences.save({ soundEnabled: enabled });
+  controls.soundBtn.textContent = `Dźwięk: ${enabled ? 'Wł' : 'Wył'}`;
 });
 controls.pauseBtn.addEventListener('click', game.togglePause);
 controls.undoBtn.addEventListener('click', game.undo);
@@ -191,14 +409,13 @@ byId('copyFenBtn').addEventListener('click', () => copyNotation('fen3'));
 byId('copyPgnBtn').addEventListener('click', () => copyNotation('pgn3'));
 byId('importBtn').addEventListener('click', () => notationDialog.open(game.exportPgn()));
 byId('exitSpectatorBtn').addEventListener('click', () => game.exitSpectatorMode());
-byId('shareReplayBtn').addEventListener('click', async () => {
+byId('shareReplayBtn').addEventListener('click', () => {
   const url = game.buildShareReplayUrl(window.location.href);
-  try {
-    await navigator.clipboard.writeText(url);
-    chat.system('Skopiowano link do powtórki do schowka.');
-  } catch {
-    notationDialog.open(url, 'Schowek niedostępny — skopiuj link do powtórki ręcznie.');
-  }
+  copyText(
+    url,
+    'Skopiowano link do powtórki do schowka.',
+    'Schowek niedostępny — skopiuj link do powtórki ręcznie.'
+  );
 });
 
 const rosetteBtn = byId('rosetteBtn');
@@ -243,11 +460,18 @@ bindReplayShortcuts({
   onEnd: () => game.exitReplay(),
 });
 
+const hasSavedProgress = (saved) => saved && (saved.state?.history?.length > 0 || saved.state?.initialFen);
 const initialSaved = storage.load();
-const replayParam = new URLSearchParams(window.location.search).get('replay');
+const params = new URLSearchParams(window.location.search);
+const replayParam = params.get('replay');
+const urlRoomCode = normalizeRoomCode(params.get('room') || '');
+const hostSessionRoom = normalizeRoomCode(readSessionKey(HOST_ROOM_SESSION_KEY));
+
 board.rotate(0);
 game.render();
+renderArchive();
 chat.system('Witaj w Szachach 3-osobowych! Możesz grać z Botami AI lub utworzyć pokój P2P.');
+
 if (replayParam) {
   try {
     game.loadReplayLink(replayParam);
@@ -255,12 +479,21 @@ if (replayParam) {
     chat.system(`Nie udało się otworzyć powtórki: ${error.message}`);
     game.maybeTriggerBot();
   }
-} else if (!roomPanel.joinFromLink()) {
-  if (initialSaved && !initialSaved.roomCode && (initialSaved.state.history?.length > 0 || initialSaved.state.initialFen)) {
+} else if (hasSavedProgress(initialSaved)) {
+  const savedRoomCode = normalizeRoomCode(initialSaved.roomCode || '');
+  if (savedRoomCode) {
+    if (!urlRoomCode || (urlRoomCode === savedRoomCode && hostSessionRoom === savedRoomCode)) {
+      resumeDialog.open(initialSaved);
+    } else {
+      roomPanel.joinFromLink();
+    }
+  } else if (!urlRoomCode) {
     resumeDialog.open(initialSaved);
   } else {
-    game.changeTimeControl(controls.timeControlSelect.value);
-    game.maybeTriggerBot();
+    roomPanel.joinFromLink();
   }
+} else if (!roomPanel.joinFromLink()) {
+  game.changeTimeControl(controls.timeControlSelect.value);
+  game.maybeTriggerBot();
 }
 setInterval(game.tick, 100);

@@ -9,7 +9,7 @@ import { createGameConnection } from '../../src/online/game-connection.js';
 
 const graph = buildMoveGraph();
 
-function makeHarness({ online = false, selfId = 'a', isHost = true, storage = null } = {}) {
+function makeHarness({ online = false, selfId = 'a', isHost = true, storage = null, archive = null } = {}) {
   const engine = new Chess3Engine(graph);
   const messages = [];
   const tones = [];
@@ -34,13 +34,13 @@ function makeHarness({ online = false, selfId = 'a', isHost = true, storage = nu
     syncControls() {},
   };
   const network = {
-    status: () => ({ online, selfId, hostId: isHost ? selfId : 'other', peerCount: online ? 2 : 1, code: online ? 'SZACHY-TEST' : '' }),
+    status: () => ({ online, selfId, hostId: isHost ? selfId : 'other', peerCount: online ? 2 : 1, code: online ? 'SZACHY-TEST' : '', relay: online ? 'nostr' : 'auto' }),
     isHost: () => isHost,
     broadcast() { broadcasts.push(game.serialize()); },
     onMove() {},
   };
   const botFactory = () => ({ isThinking: () => false, schedule() {}, cancel() {} });
-  const game = createGameController({ engine, board, promotion, botFactory, storage, view, network });
+  const game = createGameController({ engine, board, promotion, botFactory, storage, archive, view, network });
   return { engine, game, messages, tones, broadcasts, getStatus: () => lastStatus };
 }
 
@@ -322,4 +322,106 @@ test('changeVariant enforces timing and spectator replay mode is strictly read-o
   assert.equal(viewer.game.isSpectator(), false);
   assert.equal(viewer.engine.variant, 'classic');
   assert.equal(viewer.engine.history.length, 0);
+});
+
+test('series tracks points across rematch rotations, serializes to guests and resets cleanly', () => {
+  const h = makeHarness();
+  h.game.seats = [humanSeat('local', 'Ada'), humanSeat('local', 'Jan'), botSeat()];
+  h.game.resign(0); // Ada odpada
+  h.game.resign(1); // Jan odpada -> Bot wygrywa
+  assert.equal(h.engine.winner, 2);
+
+  let status = h.getStatus();
+  assert.equal(status.series.rounds, 1);
+  assert.equal(status.series.slots[2].wins, 1);
+  assert.equal(status.series.slots[2].points, 1);
+
+  assert.equal(h.game.rematch(), true);
+  // Po rotacji Bot jest na miejscu 0 (Białe), Ada na 1 (Czarne), Jan na 2 (Czerwone)
+  h.game.voteDraw(1, 'accept');
+  h.game.voteDraw(2, 'accept');
+  assert.equal(h.engine.drawReason, 'agreement');
+
+  status = h.getStatus();
+  assert.equal(status.series.rounds, 2);
+  assert.equal(status.series.slots[2].points, 1.5);
+
+  const guest = makeHarness({ online: true, selfId: 'b', isHost: false });
+  guest.game.sync(h.game.serialize());
+  assert.equal(guest.getStatus().series.rounds, 2);
+  assert.equal(guest.game.resetSeries(), false);
+
+  assert.equal(h.game.resetSeries(), true);
+  assert.equal(h.getStatus().series.rounds, 0);
+});
+
+test('finished games are archived once and reopen read-only via openArchivedGame', () => {
+  const entries = [];
+  const archive = {
+    list: () => [...entries],
+    add(entry) {
+      const rec = { id: `g${entries.length + 1}`, finishedAt: Date.now(), ...entry };
+      entries.unshift(rec);
+      return rec;
+    },
+    remove: () => false,
+    clear: () => { entries.length = 0; },
+  };
+
+  const h = makeHarness({ archive });
+  h.game.seats = [humanSeat('local', 'Ada'), humanSeat('local', 'Jan'), humanSeat('local', 'Zofia')];
+  h.game.executeMove(h.game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  h.game.voteDraw(0, 'accept');
+  h.game.voteDraw(1, 'accept');
+  h.game.voteDraw(2, 'accept');
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].drawReason, 'agreement');
+  assert.equal(entries[0].moves, 2); // ruch + remis
+
+  // Ponowne wywołanie voteDraw / render nie duplikuje wpisu
+  h.game.voteDraw(0, 'accept');
+  assert.equal(entries.length, 1);
+
+  const viewer = makeHarness();
+  const info = viewer.game.openArchivedGame(entries[0]);
+  assert.equal(info.moves, 2);
+  assert.equal(viewer.game.isSpectator(), true);
+  assert.equal(viewer.game.canMove(1), false);
+});
+
+test('autosave stores roomCode and roomRelay online and clears roomCode on leave', () => {
+  let saved = null;
+  const storage = {
+    save(data) { saved = JSON.parse(JSON.stringify(data)); return true; },
+    load() { return saved; },
+    clear() { saved = null; },
+  };
+  let online = true;
+  const engine = new Chess3Engine(graph);
+  const board = { render() {}, rotate() {}, clearSelection() {}, clearAnnotations() {} };
+  const promotion = { open() {}, close() {}, isOpen: () => false };
+  const view = {
+    renderStatus() {}, updateClock() {}, isAutoRotateEnabled: () => false,
+    playTone() {}, onSystemMessage() {}, onTimeout() {}, onResign() {}, syncControls() {},
+  };
+  const game = createGameController({
+    engine, board, promotion, storage, view,
+    botFactory: () => ({ isThinking: () => false, schedule() {}, cancel() {} }),
+    network: {
+      status: () => ({ online, selfId: 'a', hostId: 'a', peerCount: 1, code: online ? 'SZACHY-HOST' : '', relay: online ? 'nostr' : 'auto' }),
+      isHost: () => true,
+      broadcast() {},
+      onMove() {},
+    },
+  });
+
+  game.seats = [humanSeat('a', 'Host'), openSeat(), openSeat()];
+  game.executeMove(game.findMove(sqId(0, 4, 1), sqId(0, 4, 3)), 'Q', true);
+  assert.equal(saved.roomCode, 'SZACHY-HOST');
+  assert.equal(saved.roomRelay, 'nostr');
+
+  online = false;
+  game.onLeaveRoom();
+  assert.equal(saved.roomCode, null);
+  assert.equal(saved.roomRelay, null);
 });

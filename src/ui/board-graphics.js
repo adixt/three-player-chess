@@ -1,4 +1,4 @@
-import { createArrowDefs, renderBoardAnnotations } from './board-annotations.js';
+import { createArrowDefs, renderBoardAnnotations, renderEngineHintArrow } from './board-annotations.js';
 import { buildGeometry, pointInQuad } from './board-geometry.js';
 import { renderAttackOverlay, renderRosetteGuides } from './board-helpers-layer.js';
 import { PIECE_SVG } from './piece-icons.js';
@@ -8,7 +8,7 @@ export function createBoardGraphics(svg, viewButtons) {
   const geo = buildGeometry();
   let boardRotation = 0;
   let ghost = null;
-  let rotatorGroup, overlayGroup, helperGroup, hintsGroup, piecesGroup, annotationGroup, labelsGroup, dragLayer;
+  let rotatorGroup, overlayGroup, helperGroup, hintsGroup, piecesGroup, engineHintGroup, annotationGroup, labelsGroup, dragLayer;
 
   function initBoardSvg() {
     svg.innerHTML = '';
@@ -55,10 +55,11 @@ export function createBoardGraphics(svg, viewButtons) {
     helperGroup = createSvgEl('g', { class: 'helper-layer' });
     hintsGroup = createSvgEl('g');
     piecesGroup = createSvgEl('g');
+    engineHintGroup = createSvgEl('g', { class: 'engine-hint-layer' });
     annotationGroup = createSvgEl('g', { class: 'annotation-layer' });
     labelsGroup = createSvgEl('g');
     dragLayer = createSvgEl('g', { class: 'drag-layer' });
-    rotatorGroup.append(overlayGroup, helperGroup, hintsGroup, piecesGroup, annotationGroup, labelsGroup);
+    rotatorGroup.append(overlayGroup, helperGroup, hintsGroup, piecesGroup, engineHintGroup, annotationGroup, labelsGroup);
 
     for (const lbl of geo.edgeLabels) {
       const g = createSvgEl('g', {
@@ -179,13 +180,14 @@ export function createBoardGraphics(svg, viewButtons) {
 
   function render({
     engine, graph, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag,
-    showRosette = false, showAttackers = false, inspectedSq = null,
+    showRosette = false, showAttackers = false, inspectedSq = null, engineHint = null,
   }) {
     renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState);
     helperGroup.innerHTML = '';
     renderRosetteGuides(helperGroup, geo.squares, showRosette);
     renderAttackOverlay(helperGroup, geo.squares, engine, graph || engine.graph, showAttackers, inspectedSq);
     renderPieces(engine, dragState);
+    renderEngineHintArrow(engineHintGroup, geo.squares, engineHint);
     renderAnnotations(annotations, arrowDrag);
   }
 

@@ -1,6 +1,8 @@
 import { PLAYERS } from '../chess/players.js';
 
-export function createResumeDialog({ modal, summaryEl, resumeBtn, discardBtn, onResume, onDiscard }) {
+export function createResumeDialog({
+  modal, summaryEl, resumeRoomBtn, resumeBtn, discardBtn, onResumeRoom, onResume, onDiscard,
+}) {
   let pendingData = null;
 
   function isOpen() {
@@ -23,14 +25,24 @@ export function createResumeDialog({ modal, summaryEl, resumeBtn, discardBtn, on
         when = '';
       }
     }
-    return `Znaleziono zapisaną partię: ${moves} ruchów • ${outcome}${when}.`;
+    const roomPrefix = data.roomCode ? `Pokój P2P: ${data.roomCode} • ` : '';
+    return `Znaleziono zapisaną partię: ${roomPrefix}${moves} ruchów • ${outcome}${when}.`;
   }
 
   function open(data) {
     pendingData = data;
     summaryEl.textContent = describe(data);
     modal.classList.remove('hidden');
-    resumeBtn.focus();
+    if (data.roomCode && resumeRoomBtn) {
+      resumeRoomBtn.textContent = `Wróć do pokoju (${data.roomCode})`;
+      resumeRoomBtn.classList.remove('hidden');
+      resumeBtn.textContent = 'Wznów lokalnie';
+      resumeRoomBtn.focus();
+    } else {
+      resumeRoomBtn?.classList.add('hidden');
+      resumeBtn.textContent = 'Wznów partię';
+      resumeBtn.focus();
+    }
   }
 
   function close() {
@@ -38,6 +50,11 @@ export function createResumeDialog({ modal, summaryEl, resumeBtn, discardBtn, on
     modal.classList.add('hidden');
   }
 
+  resumeRoomBtn?.addEventListener('click', () => {
+    const data = pendingData;
+    close();
+    if (data) onResumeRoom?.(data);
+  });
   resumeBtn.addEventListener('click', () => {
     const data = pendingData;
     close();

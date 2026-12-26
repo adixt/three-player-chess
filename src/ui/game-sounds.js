@@ -1,5 +1,5 @@
-export function createGameSounds() {
-  let soundEnabled = true;
+export function createGameSounds(initialEnabled = true) {
+  let soundEnabled = !!initialEnabled;
   let audioCtx = null;
 
   function playTone(type) {
@@ -75,5 +75,5 @@ export function createGameSounds() {
     return soundEnabled;
   }
 
-  return { play: playTone, toggle };
+  return { play: playTone, toggle, isEnabled: () => soundEnabled };
 }

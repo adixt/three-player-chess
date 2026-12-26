@@ -66,6 +66,20 @@
           <button type="button" id="exitSpectatorBtn" class="btn btn-xs btn-primary">Nowa partia</button>
         </div>
         <div id="statusBanner" class="status-banner">Tura: Białe</div>
+        <div id="evalBar" class="eval-bar hidden" aria-label="Ocena pozycji dla 3 graczy">
+          <div id="evalBarTrack" class="eval-track">
+            <span class="eval-seg eval-seg-p0" style="width: 33.4%"></span>
+            <span class="eval-seg eval-seg-p1" style="width: 33.3%"></span>
+            <span class="eval-seg eval-seg-p2" style="width: 33.3%"></span>
+          </div>
+          <div class="eval-meta">
+            <div id="evalScores" class="eval-scores"></div>
+            <div class="eval-hint-row">
+              <span id="evalHintText" class="eval-hint-text">Analizuję…</span>
+              <button type="button" id="evalHintToggleBtn" class="btn btn-xs active" aria-pressed="true">Strzałka: Wł</button>
+            </div>
+          </div>
+        </div>
         <div class="board-wrapper">
           <svg id="boardSvg" viewBox="-315 -315 630 630" aria-label="Plansza do szachów 3-osobowych"></svg>
         </div>
@@ -152,6 +166,7 @@
             <button type="button" id="resignBtn" class="btn btn-danger">Poddaj się</button>
           </div>
           <button type="button" id="rematchBtn" class="btn btn-primary full-width rematch-btn hidden">Rewanż (rotacja kolorów)</button>
+          <div id="seriesBoard" class="series-board hidden"></div>
         </div>
 
         <!-- Panel Bota AI -->
@@ -205,12 +220,26 @@
             <button type="button" id="replayNextBtn" class="btn btn-xs" title="Następny ruch (→)">&gt;</button>
             <button type="button" id="replayEndBtn" class="btn btn-xs" title="Na żywo (End)">&gt;|</button>
           </div>
+          <div id="evalChartPanel" class="eval-chart-panel hidden" aria-label="Wykres oceny partii">
+            <svg id="evalChartSvg" viewBox="0 0 320 112" aria-label="Wykres przewagi w partii"></svg>
+            <div id="postGameSummary" class="post-game-summary"></div>
+          </div>
           <ol id="moveHistory" class="move-history"></ol>
           <div class="notation-actions">
             <button type="button" id="copyFenBtn" class="btn btn-xs">Kopiuj FEN3</button>
             <button type="button" id="copyPgnBtn" class="btn btn-xs">Kopiuj PGN3</button>
             <button type="button" id="importBtn" class="btn btn-xs">Importuj</button>
             <button type="button" id="shareReplayBtn" class="btn btn-xs">Link powtórki</button>
+          </div>
+          <div id="archiveSection" class="archive-section">
+            <div class="archive-head">
+              <h3>Archiwum partii</h3>
+              <div class="archive-head-actions">
+                <span id="archiveCount" class="muted">0 partii</span>
+                <button type="button" id="clearArchiveBtn" class="btn btn-xs" disabled>Wyczyść</button>
+              </div>
+            </div>
+            <ul id="archiveList" class="archive-list"></ul>
           </div>
         </div>
 
@@ -272,6 +301,7 @@
       <h3 id="resumeTitle">Wznów ostatnią grę</h3>
       <p id="resumeSummary" class="resume-summary"></p>
       <div class="modal-actions">
+        <button type="button" id="resumeRoomBtn" class="btn btn-primary hidden">Wróć do pokoju</button>
         <button type="button" id="resumeGameBtn" class="btn btn-primary">Wznów partię</button>
         <button type="button" id="discardSaveBtn" class="btn">Nowa gra</button>
       </div>
