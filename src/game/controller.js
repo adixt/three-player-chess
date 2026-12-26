@@ -13,13 +13,13 @@ const DRAW_MESSAGES = {
   agreement: 'Partia zakończona remisem za porozumieniem graczy.',
 };
 
-export function createGameController({ engine, board, promotion, clock = createChessClock(), view, network }) {
+export function createGameController({ engine, board, promotion, clock = createChessClock(), botFactory = createBot, view, network }) {
   let seats = localSeats('Gracz');
   let aiLevel = 4;
   let paused = false;
   let timeControl = '300|3';
   let drawVotes = [false, false, false];
-  const bot = createBot({ engine, onResult: onBotResult });
+  const bot = botFactory({ engine, onResult: onBotResult });
 
   function clearDrawVotes() {
     drawVotes = [false, false, false];

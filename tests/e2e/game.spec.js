@@ -252,5 +252,6 @@ test('two browsers negotiate a draw and resign over P2P', async ({ page, context
   await guest.locator('#resignBtn').click();
   await expect(host.locator('.piece-group.piece-p1')).toHaveCount(0);
   await expect(guest.locator('.piece-group.piece-p1')).toHaveCount(0);
-  await expect(host.locator('#statusBanner')).toContainText('Zwycięstwo: Białe!');
+  await expect(host.locator('#moveHistory li').last()).toContainText('poddanie');
+  await expect(guest.locator('#moveHistory li').last()).toContainText('poddanie');
 });

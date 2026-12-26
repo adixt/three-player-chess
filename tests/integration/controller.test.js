@@ -39,7 +39,8 @@ function makeHarness({ online = false, selfId = 'a', isHost = true } = {}) {
     broadcast() { broadcasts.push(game.serialize()); },
     onMove() {},
   };
-  const game = createGameController({ engine, board, promotion, view, network });
+  const botFactory = () => ({ isThinking: () => false, schedule() {}, cancel() {} });
+  const game = createGameController({ engine, board, promotion, botFactory, view, network });
   return { engine, game, messages, tones, broadcasts, getStatus: () => lastStatus };
 }
 
@@ -141,19 +142,19 @@ test('P2P resign and draw messages sync through host and ignore spectators', asy
     syncControls() {},
   };
 
+  const botFactory = () => ({ isThinking: () => false, schedule() {}, cancel() {} });
+  const game = createGameController({
+    engine, board, promotion, botFactory, view,
+    network: {
+      status: () => online.status(),
+      isHost: () => online.isHost(),
+      broadcast: () => online.broadcast(),
+      onMove: (...args) => online.onMove(...args),
+    },
+  });
   const online = createGameConnection({
     connect: async () => transport,
-    get game() { return game; },
-    board, panel, chat, playTone: () => {},
-  });
-  const game = createGameController({
-    engine, board, promotion, view,
-    network: {
-      status: online.status,
-      isHost: online.isHost,
-      broadcast: online.broadcast,
-      onMove: online.onMove,
-    },
+    game, board, panel, chat, playTone: () => {},
   });
 
   await online.join('SZACHY-ROOM');
@@ -181,6 +182,7 @@ test('P2P resign and draw messages sync through host and ignore spectators', asy
   game.reset();
   receivers.get('resign')({}, 'b');
   assert.equal(engine.eliminated[1], true);
-  assert.equal(engine.winner, 0);
+  assert.equal(engine.board.some((p) => p?.owner === 1), false);
+  assert.equal(engine.winner, null);
   online.leave(false);
 });

@@ -90,8 +90,10 @@ export class Chess3Engine {
       if (piece.type === 'P' || piece.type === 'R' || piece.type === 'Q') return false;
       minors.push({ type: piece.type, id });
     }
-    if (minors.length <= 1) return true;
-    if (this.alivePlayers().length === 2 && minors.every((m) => m.type === 'B')) {
+    if (minors.length === 0) return true;
+    if (this.alivePlayers().length !== 2) return false;
+    if (minors.length === 1) return true;
+    if (minors.every((m) => m.type === 'B')) {
       const first = fromId(minors[0].id);
       const color = (first.f + first.r) % 2;
       if (minors.every((m) => {
