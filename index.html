@@ -38,6 +38,7 @@
               <option value="classic" selected data-i18n="variant.classic">Klasyczny</option>
               <option value="dead-obstacles" data-i18n="variant.dead-obstacles">Martwe przeszkody</option>
               <option value="sudden-death" data-i18n="variant.sudden-death">Nagła śmierć</option>
+              <option value="capture-king" data-i18n="variant.capture-king">Polowanie na króla</option>
             </select>
           </label>
 
@@ -97,6 +98,11 @@
         <label class="toggle" data-i18n-title="ui.confirmMoveTitle" title="Wymagaj zatwierdzenia ruchu przed wysłaniem (wygodne na dotyku)">
           <input type="checkbox" id="confirmMoveToggle" />
           <span data-i18n="ui.confirmMove">Potwierdź ruch</span>
+        </label>
+
+        <label class="toggle" data-i18n-title="topbar.freezeStalemateTitle" title="W grze 3-osobowej pat zamraża gracza (pomijanie tury) zamiast natychmiastowej eliminacji">
+          <input type="checkbox" id="freezeStalemateToggle" />
+          <span data-i18n="topbar.freezeStalemate">Zamrożenie przy pacie</span>
         </label>
 
         <div class="view-buttons" data-i18n-title="topbar.viewTitle" title="Obrót widoku planszy">
@@ -255,6 +261,14 @@
             <button type="button" id="resignBtn" class="btn btn-danger" data-i18n="actions.resign">Poddaj się</button>
           </div>
           <button type="button" id="rematchBtn" class="btn btn-primary full-width rematch-btn hidden" data-i18n="actions.rematch">Rewanż (rotacja kolorów)</button>
+          <div class="series-mode-row">
+            <label class="muted small-label" for="seriesScoringSelect" data-i18n="series.modeLabel">Punktacja serii:</label>
+            <select id="seriesScoringSelect" class="select-input">
+              <option value="classic" selected data-i18n="series.mode.classic">Klasyczna (1 / 0 / 0)</option>
+              <option value="podium" data-i18n="series.mode.podium">Podium (3 / 1 / 0)</option>
+              <option value="bounty" data-i18n="series.mode.bounty">Bounty (+0.5 za eliminację)</option>
+            </select>
+          </div>
           <div id="seriesBoard" class="series-board hidden"></div>
         </div>
 

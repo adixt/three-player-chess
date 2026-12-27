@@ -111,6 +111,9 @@ export function exportPGN3(engine, meta = {}) {
   if (engine.variant && engine.variant !== 'classic') {
     headers.push(`[RuleVariant "${engine.variant}"]`);
   }
+  if (engine.freezeStalemate) {
+    headers.push('[FreezeStalemate "1"]');
+  }
   if (engine.initialFen) {
     headers.push('[SetUp "1"]');
     headers.push(`[FEN3 "${engine.initialFen}"]`);
@@ -132,10 +135,12 @@ export function parsePGN3(text, graph) {
     .trim();
 
   const variant = isValidVariant(headers.RuleVariant) ? headers.RuleVariant : 'classic';
-  const engine = new Chess3Engine(graph, { variant });
+  const freezeStalemate = headers.FreezeStalemate === '1';
+  const engine = new Chess3Engine(graph, { variant, freezeStalemate });
   if (headers.FEN3) {
     loadFEN3(engine, headers.FEN3);
     engine.variant = variant;
+    engine.freezeStalemate = freezeStalemate;
   }
 
   if (!body) {

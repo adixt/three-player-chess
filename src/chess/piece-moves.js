@@ -5,6 +5,7 @@ export function generatePseudoMoves(engine, from) {
   if (!piece) return [];
 
   const owner = piece.owner;
+  const canCaptureKing = engine.variant === 'capture-king';
   const moves = [];
   const add = (to, extra = {}) => moves.push({ from, to, ...extra });
 
@@ -30,8 +31,8 @@ export function generatePseudoMoves(engine, from) {
       const dst = fromId(target);
       const isPromo = dst.p !== owner && dst.r === 0;
 
-      if (occupant && occupant.owner !== owner && occupant.type !== 'K') {
-        add(target, { isCapture: true, isPromo });
+      if (occupant && occupant.owner !== owner && (occupant.type !== 'K' || canCaptureKing)) {
+        add(target, { isCapture: true, isPromo, ...(occupant.type === 'K' ? { isKingCapture: true } : {}) });
       } else if (!occupant) {
         const ep = engine.epTargets.find((e) => e && e.owner !== owner && e.sq === target);
         if (ep && engine.board[ep.pawnSq]) {
@@ -42,15 +43,15 @@ export function generatePseudoMoves(engine, from) {
   } else if (piece.type === 'N') {
     for (const to of engine.graph.knightMoves[from]) {
       const occ = engine.board[to];
-      if (!occ || (occ.owner !== owner && occ.type !== 'K')) {
-        add(to, { isCapture: !!occ });
+      if (!occ || (occ.owner !== owner && (occ.type !== 'K' || canCaptureKing))) {
+        add(to, { isCapture: !!occ, ...(occ?.type === 'K' ? { isKingCapture: true } : {}) });
       }
     }
   } else if (piece.type === 'K') {
     for (const to of engine.graph.kingMoves[from]) {
       const occ = engine.board[to];
-      if (!occ || (occ.owner !== owner && occ.type !== 'K')) {
-        add(to, { isCapture: !!occ });
+      if (!occ || (occ.owner !== owner && (occ.type !== 'K' || canCaptureKing))) {
+        add(to, { isCapture: !!occ, ...(occ?.type === 'K' ? { isKingCapture: true } : {}) });
       }
     }
     const homeKing = sqId(owner, 4, 0);
@@ -107,9 +108,9 @@ export function generatePseudoMoves(engine, from) {
             add(to);
           }
         } else {
-          if (occ.owner !== owner && occ.type !== 'K' && !seen.has(to)) {
+          if (occ.owner !== owner && (occ.type !== 'K' || canCaptureKing) && !seen.has(to)) {
             seen.add(to);
-            add(to, { isCapture: true });
+            add(to, { isCapture: true, ...(occ.type === 'K' ? { isKingCapture: true } : {}) });
           }
           break;
         }

@@ -1,5 +1,11 @@
 import { playerName, playerShort, t } from '../i18n/i18n.js';
 
+export const SERIES_SCORING_MODES = ['classic', 'podium', 'bounty'];
+
+export function isValidSeriesScoringMode(mode) {
+  return typeof mode === 'string' && SERIES_SCORING_MODES.includes(mode);
+}
+
 function emptySlot(id) {
   return {
     id,
@@ -7,12 +13,14 @@ function emptySlot(id) {
     wins: 0,
     draws: 0,
     losses: 0,
+    bounties: 0,
     points: 0,
   };
 }
 
-function emptyState() {
+function emptyState(scoringMode = 'classic') {
   return {
+    scoringMode: isValidSeriesScoringMode(scoringMode) ? scoringMode : 'classic',
     rounds: 0,
     seatToSlot: [0, 1, 2],
     slots: [emptySlot(0), emptySlot(1), emptySlot(2)],
@@ -35,8 +43,43 @@ function isValidSlot(slot) {
     && typeof slot.points === 'number';
 }
 
-export function createSeriesTracker() {
-  let state = emptyState();
+function tallyBounties(eliminationLog) {
+  const counts = [0, 0, 0];
+  if (!Array.isArray(eliminationLog)) return counts;
+  for (const entry of eliminationLog) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { by, victim, reason } = entry;
+    if ((by === 0 || by === 1 || by === 2) && by !== victim && (reason === 'mate' || reason === 'king-capture')) {
+      counts[by] += 1;
+    }
+  }
+  return counts;
+}
+
+function findRunnerUpSeat(winner, eliminated, eliminationLog) {
+  const otherAlive = [0, 1, 2].find((i) => i !== winner && !eliminated[i]);
+  if (otherAlive !== undefined) return otherAlive;
+  if (Array.isArray(eliminationLog)) {
+    for (let i = eliminationLog.length - 1; i >= 0; i--) {
+      const victim = eliminationLog[i]?.victim;
+      if ((victim === 0 || victim === 1 || victim === 2) && victim !== winner) return victim;
+    }
+  }
+  return -1;
+}
+
+export function createSeriesTracker({ scoringMode = 'classic' } = {}) {
+  let state = emptyState(scoringMode);
+
+  function setScoringMode(mode) {
+    if (!isValidSeriesScoringMode(mode)) return false;
+    state.scoringMode = mode;
+    return true;
+  }
+
+  function getScoringMode() {
+    return state.scoringMode;
+  }
 
   function syncNames(seats, aiLevel = 4) {
     if (!Array.isArray(seats) || seats.length !== 3) return;
@@ -70,20 +113,38 @@ export function createSeriesTracker() {
     }
   }
 
-  function recordResult({ winner = null, drawReason = null, eliminated = [false, false, false], seats = null, aiLevel = 4 }) {
+  function recordResult({
+    winner = null,
+    drawReason = null,
+    eliminated = [false, false, false],
+    eliminationLog = [],
+    seats = null,
+    aiLevel = 4,
+  }) {
     if (winner === null && drawReason === null) return false;
     syncNames(seats, aiLevel);
     state.rounds += 1;
 
+    const bounties = tallyBounties(eliminationLog);
+    const mode = state.scoringMode;
+
     if (winner !== null && winner >= 0 && winner < 3) {
+      const runnerUpSeat = findRunnerUpSeat(winner, eliminated, eliminationLog);
       for (let seatIdx = 0; seatIdx < 3; seatIdx++) {
         const slot = state.slots[state.seatToSlot[seatIdx]];
         if (!slot) continue;
+        slot.bounties += bounties[seatIdx];
         if (seatIdx === winner) {
           slot.wins += 1;
-          slot.points += 1;
+          slot.points += mode === 'podium' ? 3 : 1;
         } else {
           slot.losses += 1;
+          if (mode === 'podium' && seatIdx === runnerUpSeat) {
+            slot.points += 1;
+          }
+        }
+        if (mode === 'bounty') {
+          slot.points += bounties[seatIdx] * 0.5;
         }
       }
       return true;
@@ -92,14 +153,21 @@ export function createSeriesTracker() {
     const alive = [0, 1, 2].filter((i) => !eliminated[i]);
     const drawSeats = alive.length > 0 ? alive : [0, 1, 2];
     const drawSet = new Set(drawSeats);
+    const drawPts = mode === 'podium'
+      ? (drawSeats.length === 2 ? 1.5 : 1)
+      : 0.5;
     for (let seatIdx = 0; seatIdx < 3; seatIdx++) {
       const slot = state.slots[state.seatToSlot[seatIdx]];
       if (!slot) continue;
+      slot.bounties += bounties[seatIdx];
       if (drawSet.has(seatIdx)) {
         slot.draws += 1;
-        slot.points += 0.5;
+        slot.points += drawPts;
       } else {
         slot.losses += 1;
+      }
+      if (mode === 'bounty') {
+        slot.points += bounties[seatIdx] * 0.5;
       }
     }
     return true;
@@ -110,12 +178,13 @@ export function createSeriesTracker() {
     syncNames(rotatedSeats, aiLevel);
   }
 
-  function reset() {
-    state = emptyState();
+  function reset({ keepMode = true } = {}) {
+    state = emptyState(keepMode ? state.scoringMode : 'classic');
   }
 
   function snapshot() {
     return {
+      scoringMode: state.scoringMode,
       rounds: state.rounds,
       seatToSlot: [...state.seatToSlot],
       slots: state.slots.map((s) => ({ ...s })),
@@ -139,6 +208,7 @@ export function createSeriesTracker() {
       return false;
     }
     state = {
+      scoringMode: isValidSeriesScoringMode(data.scoringMode) ? data.scoringMode : 'classic',
       rounds: Math.max(0, Math.floor(data.rounds)),
       seatToSlot: [...data.seatToSlot],
       slots: data.slots.map((s, idx) => ({
@@ -147,11 +217,12 @@ export function createSeriesTracker() {
         wins: Math.max(0, Math.floor(s.wins)),
         draws: Math.max(0, Math.floor(s.draws)),
         losses: Math.max(0, Math.floor(s.losses)),
+        bounties: Math.max(0, Math.floor(Number(s.bounties) || 0)),
         points: Math.max(0, Number(s.points) || 0),
       })),
     };
     return true;
   }
 
-  return { syncNames, recordResult, onRematch, reset, snapshot, restore };
+  return { syncNames, recordResult, onRematch, reset, snapshot, restore, setScoringMode, getScoringMode };
 }

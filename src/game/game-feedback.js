@@ -20,7 +20,7 @@ export function drawSystemMessage(reason) {
 
 export function toneForMove(engine, move, events) {
   if (events.includes('draw')) return 'draw';
-  if (events.includes('mate') || events.includes('stalemate')) return 'eliminate';
+  if (events.includes('mate') || events.includes('stalemate') || events.includes('king-capture')) return 'eliminate';
   if (!engine.isGameOver && engine.isInCheck(engine.turn)) return 'check';
   return move.isCapture ? 'capture' : 'move';
 }

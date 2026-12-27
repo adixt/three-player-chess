@@ -1012,4 +1012,52 @@ test('English locale translates all domain messages, history notations, voting a
   await enContext.close();
 });
 
+test('tournament series scoring selector switches to podium and bounty modes and localizes in EN', async ({ browser }) => {
+  const enContext = await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' });
+  const page = await enContext.newPage();
+  await page.goto('./');
+  await useHumanSeats(page);
 
+  await page.locator('#seriesScoringSelect').selectOption('podium');
+  await expect(page.locator('#chatMessages')).toContainText('Series scoring mode set to: Podium (3 / 1 / 0).');
+
+  // Finish game by resigning White then Black -> Red wins (3 pts), Black 2nd (1 pt), White 3rd (0 pts)
+  await page.locator('#resignBtn').click();
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('#seriesBoard')).toBeVisible();
+  await expect(page.locator('.series-mode-badge')).toHaveText('Podium (3 / 1 / 0)');
+  await expect(page.locator('[data-series-slot="2"] .series-pts')).toContainText('3');
+  await expect(page.locator('[data-series-slot="1"] .series-pts')).toContainText('1');
+  await expect(page.locator('[data-series-slot="0"] .series-pts')).toContainText('0');
+
+  await page.locator('#seriesScoringSelect').selectOption('bounty');
+  await page.locator('#rematchBtn').click();
+  await page.locator('#resignBtn').click();
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('.series-mode-badge')).toHaveText('Bounty (+0.5 per elimination)');
+  await expect(page.locator('.series-bounty')).toHaveCount(3);
+  await enContext.close();
+});
+
+test('capture-king variant and freezeStalemate toggle lock mid-game and unlock after reset', async ({ page }) => {
+  await useHumanSeats(page);
+  await expect(page.locator('#freezeStalemateToggle')).toBeEnabled();
+  await page.locator('#freezeStalemateToggle').check();
+  await expect(page.locator('#freezeStalemateToggle')).toBeChecked();
+  await page.locator('#variantSelect').selectOption('capture-king');
+  await expect(page.locator('#variantSelect')).toHaveValue('capture-king');
+  await expect(page.locator('#chatMessages')).toContainText('Polowanie na króla');
+
+  // Making a move locks both variantSelect and freezeStalemateToggle mid-game
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#variantSelect')).toBeDisabled();
+  await expect(page.locator('#freezeStalemateToggle')).toBeDisabled();
+
+  // Resetting unlocks them
+  await page.locator('#resetBtn').click();
+  await expect(page.locator('#variantSelect')).toBeEnabled();
+  await expect(page.locator('#freezeStalemateToggle')).toBeEnabled();
+  await page.locator('#freezeStalemateToggle').uncheck();
+  await expect(page.locator('#freezeStalemateToggle')).not.toBeChecked();
+});

@@ -36,7 +36,8 @@ export function createGamePanel({
   statusBanner, spectatorBar, premoveBanner, mobileClockBar, playersList, seriesBoard, moveHistoryEl, moveCountEl,
   readyLobbyBar, takebackOfferBar, drawOfferBar, drawBtn, resignBtn, rematchBtn,
   replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
-  undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, aiLevelSlider, aiLevelLabel, aiStrategySelect, pauseBtn,
+  undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, freezeStalemateToggle, seriesScoringSelect,
+  aiLevelSlider, aiLevelLabel, aiStrategySelect, pauseBtn,
   onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw,
   onTakebackVote, onDeclineTakeback, onToggleReady, onCancelPremove,
   onSelectPly, onResetSeries,
@@ -82,6 +83,7 @@ export function createGamePanel({
     );
 
     const allowHostControls = state.isHost && !state.spectatorMode;
+    const pregameLocked = state.engine.history.length > 0 && !state.engine.isGameOver;
     resetBtn.disabled = !state.isHost;
     timeControlSelect.disabled = !allowHostControls;
     if (state.timeControl) syncTimeControlSelect(timeControlSelect, state.timeControl);
@@ -97,7 +99,15 @@ export function createGamePanel({
     aiLevelLabel.textContent = getAiLevelLabel(state.aiLevel);
     if (variantSelect) {
       variantSelect.value = state.engine.variant || 'classic';
-      variantSelect.disabled = !allowHostControls || (state.engine.history.length > 0 && !state.engine.isGameOver);
+      variantSelect.disabled = !allowHostControls || pregameLocked;
+    }
+    if (freezeStalemateToggle) {
+      freezeStalemateToggle.checked = Boolean(state.engine.freezeStalemate);
+      freezeStalemateToggle.disabled = !allowHostControls || pregameLocked;
+    }
+    if (seriesScoringSelect) {
+      seriesScoringSelect.value = state.series?.scoringMode || state.seriesScoringMode || 'classic';
+      seriesScoringSelect.disabled = !allowHostControls;
     }
     if (shareReplayBtn) {
       shareReplayBtn.disabled = state.engine.history.length === 0 && !state.engine.initialFen;
