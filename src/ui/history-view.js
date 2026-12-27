@@ -1,4 +1,4 @@
-import { PLAYERS } from '../chess/players.js';
+import { formatMoveCount, playerShort } from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
 
 export function renderMoveHistory(
@@ -14,10 +14,9 @@ export function renderMoveHistory(
   engine.history.forEach((entry, idx) => {
     const ply = idx + 1;
     const li = document.createElement('li');
-    const pl = PLAYERS[entry.owner];
     li.className = `clickable${replayPly !== null && replayPly === ply ? ' active-ply' : ''}`;
     li.dataset.ply = String(ply);
-    li.innerHTML = `<span><span class="tag tag-p${entry.owner}">${ply}. ${pl.short}</span> ${escapeHtml(entry.notation)}</span>`;
+    li.innerHTML = `<span><span class="tag tag-p${entry.owner}">${ply}. ${playerShort(entry.owner)}</span> ${escapeHtml(entry.notation)}</span>`;
     li.addEventListener('click', () => onSelectPly?.(ply));
     if (replayPly === ply) activeLi = li;
     moveHistoryEl.appendChild(li);
@@ -26,7 +25,7 @@ export function renderMoveHistory(
   if (replayPly === null) moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
   else activeLi?.scrollIntoView?.({ block: 'nearest' });
 
-  moveCountEl.textContent = `${totalMoves} ruchów`;
+  moveCountEl.textContent = formatMoveCount(totalMoves);
   const hasMoves = totalMoves > 0;
   if (replayStartBtn) replayStartBtn.disabled = !hasMoves || curPly === 0;
   if (replayPrevBtn) replayPrevBtn.disabled = !hasMoves || curPly === 0;

@@ -1,5 +1,5 @@
-import { PLAYERS } from '../chess/players.js';
 import { fromId, yaltaLabel } from '../chess/squares.js';
+import { playerName, playerShort, t } from '../i18n/i18n.js';
 
 export function renderTakebackControls(
   { takebackOfferBar, undoBtn },
@@ -16,15 +16,17 @@ export function renderTakebackControls(
   if (undoBtn) {
     if (!room.online) {
       undoBtn.disabled = !isHost || spectatorMode || engine.snapshots.length === 0;
-      undoBtn.textContent = 'Cofnij';
+      undoBtn.textContent = t('topbar.undo');
     } else {
       undoBtn.disabled = !canVoteOnline;
       if (canVoteOnline && votes[mySeat]) {
-        undoBtn.textContent = takeback?.requester === mySeat ? 'Wycofaj cofnięcie' : 'Cofnij zgodę';
+        undoBtn.textContent = takeback?.requester === mySeat
+          ? t('actions.withdrawTakeback')
+          : t('actions.cancelTakebackAgree');
       } else if (showBar) {
-        undoBtn.textContent = 'Zgoda na cofnięcie';
+        undoBtn.textContent = t('actions.agreeTakeback');
       } else {
-        undoBtn.textContent = humans.length > 1 ? 'Poproś o cofnięcie' : 'Cofnij';
+        undoBtn.textContent = humans.length > 1 ? t('actions.requestTakeback') : t('topbar.undo');
       }
     }
   }
@@ -39,17 +41,17 @@ export function renderTakebackControls(
   const votesHtml = humans
     .map((id) => {
       const agreed = votes[id];
-      return `<span class="vote-pill${agreed ? ' agreed' : ''}">${PLAYERS[id].name}${agreed ? ' ✓' : ' …'}</span>`;
+      return `<span class="vote-pill${agreed ? ' agreed' : ''}">${playerName(id)}${agreed ? ' ✓' : ' …'}</span>`;
     })
     .join('');
 
   const actionHtml = canVoteOnline
-    ? `${!votes[mySeat] ? '<button type="button" class="btn btn-xs btn-primary" data-accept-takeback>Zgoda</button>' : ''}<button type="button" class="btn btn-xs btn-danger" data-decline-takeback>Odrzuć</button>`
+    ? `${!votes[mySeat] ? `<button type="button" class="btn btn-xs btn-primary" data-accept-takeback>${t('actions.accept')}</button>` : ''}<button type="button" class="btn btn-xs btn-danger" data-decline-takeback>${t('actions.decline')}</button>`
     : '';
 
   takebackOfferBar.innerHTML = `
     <div class="draw-offer-head">
-      <span>Prośba o cofnięcie (${pendingVotes.length}/${humans.length})</span>
+      <span>${t('actions.takebackTitle', { votes: pendingVotes.length, total: humans.length })}</span>
       <div class="offer-inline-actions">${actionHtml}</div>
     </div>
     <div class="draw-offer-votes">${votesHtml}</div>
@@ -80,21 +82,21 @@ export function renderReadyLobbyBar(
     .map((id) => {
       const isReady = readyFlags[id];
       if (!room.online) {
-        return `<button type="button" class="btn btn-xs${isReady ? ' btn-ready-done' : ' btn-primary'}" data-ready-seat="${id}">${PLAYERS[id].name}: ${isReady ? 'Gotowy ✓' : 'Gotowy?'}</button>`;
+        return `<button type="button" class="btn btn-xs${isReady ? ' btn-ready-done' : ' btn-primary'}" data-ready-seat="${id}">${t('actions.readySeat', { player: playerName(id), status: isReady ? t('actions.readySeatYes') : t('actions.readySeatAsk') })}</button>`;
       }
-      return `<span class="vote-pill${isReady ? ' agreed' : ''}">${PLAYERS[id].name}${isReady ? ' ✓' : ' …'}</span>`;
+      return `<span class="vote-pill${isReady ? ' agreed' : ''}">${playerName(id)}${isReady ? ' ✓' : ' …'}</span>`;
     })
     .join('');
 
   const canClickReady = room.online && mySeat >= 0 && humans.includes(mySeat);
   const myReady = canClickReady && readyFlags[mySeat];
   const btnHtml = canClickReady
-    ? `<button type="button" id="readyBtn" class="btn btn-xs${myReady ? ' btn-ready-done' : ' btn-primary'}">${myReady ? 'Gotowy ✓ (cofnij)' : 'Jestem gotowy'}</button>`
+    ? `<button type="button" id="readyBtn" class="btn btn-xs${myReady ? ' btn-ready-done' : ' btn-primary'}">${myReady ? t('actions.readyUndoBtn') : t('actions.readyBtn')}</button>`
     : '';
 
   readyLobbyBar.innerHTML = `
     <div class="draw-offer-head">
-      <span>Lobby gotowości (${readyCount}/${humans.length})</span>
+      <span>${t('actions.readyLobbyTitle', { ready: readyCount, total: humans.length })}</span>
       ${btnHtml}
     </div>
     <div class="draw-offer-votes">${pillsHtml}</div>
@@ -118,16 +120,16 @@ export function renderPremoveBanner({ premoveBanner }, premoves, { onCancelPremo
   const labels = list.map((pm) => {
     const a = fromId(pm.from);
     const b = fromId(pm.to);
-    return `${PLAYERS[pm.owner].short}: ${yaltaLabel(a.p, a.f, a.r)}→${yaltaLabel(b.p, b.f, b.r)}`;
+    return `${playerShort(pm.owner)}: ${yaltaLabel(a.p, a.f, a.r)}→${yaltaLabel(b.p, b.f, b.r)}`;
   });
 
   const textSpan = document.createElement('span');
-  textSpan.textContent = `Premove: ${labels.join(' • ')} (PPM / Esc anuluje)`;
+  textSpan.textContent = t('actions.premoveBanner', { list: labels.join(' • ') });
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
   cancelBtn.id = 'cancelPremoveBtn';
   cancelBtn.className = 'btn btn-xs';
-  cancelBtn.textContent = 'Anuluj';
+  cancelBtn.textContent = t('actions.cancel');
   cancelBtn.addEventListener('click', () => onCancelPremove?.());
   premoveBanner.replaceChildren(textSpan, cancelBtn);
 }

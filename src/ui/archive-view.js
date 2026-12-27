@@ -1,22 +1,30 @@
 import { PLAYERS } from '../chess/players.js';
-import { VARIANT_LABELS } from '../chess/variants.js';
+import {
+  drawLabel,
+  formatGameCount,
+  formatMoveCount,
+  getLocale,
+  playerName,
+  t,
+  variantLabel,
+} from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
-import { DRAW_LABELS } from './status-banner.js';
 
 function formatOutcome(entry) {
   if (entry.winner !== null && entry.winner !== undefined && PLAYERS[entry.winner]) {
-    return `Wygrały: ${PLAYERS[entry.winner].name}`;
+    return t('history.archiveWon', { player: playerName(entry.winner) });
   }
   if (entry.drawReason) {
-    return `Remis (${DRAW_LABELS[entry.drawReason] || entry.drawReason})`;
+    return t('eval.drawOutcome', { reason: drawLabel(entry.drawReason) });
   }
-  return 'Zakończona';
+  return t('history.archiveDone');
 }
 
 function formatDate(ts) {
   if (typeof ts !== 'number') return '';
   try {
-    return new Date(ts).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' });
+    const loc = getLocale() === 'en' ? 'en-US' : 'pl-PL';
+    return new Date(ts).toLocaleString(loc, { dateStyle: 'short', timeStyle: 'short' });
   } catch {
     return '';
   }
@@ -28,8 +36,7 @@ export function renderArchiveList(
   { onOpen, onExportPgn, onDelete, onClear }
 ) {
   if (countEl) {
-    const n = entries.length;
-    countEl.textContent = `${n} ${n === 1 ? 'partia' : n < 5 && n > 1 ? 'partie' : 'partii'}`;
+    countEl.textContent = formatGameCount(entries.length);
   }
   if (clearBtn) {
     clearBtn.disabled = entries.length === 0;
@@ -41,7 +48,7 @@ export function renderArchiveList(
   if (entries.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'archive-empty';
-    empty.textContent = 'Brak zapisanych partii.';
+    empty.textContent = t('history.archiveEmpty');
     listEl.appendChild(empty);
     return;
   }
@@ -50,10 +57,10 @@ export function renderArchiveList(
     const li = document.createElement('li');
     li.className = 'archive-item';
     li.dataset.archiveId = entry.id;
-    const variant = VARIANT_LABELS[entry.variant] || 'Klasyczny';
+    const varLabel = variantLabel(entry.variant);
     const meta = [
-      `${entry.moves || 0} ruchów`,
-      variant,
+      formatMoveCount(entry.moves || 0),
+      varLabel,
       entry.roomCode ? entry.roomCode : null,
       formatDate(entry.finishedAt),
     ].filter(Boolean).join(' • ');
@@ -66,7 +73,7 @@ export function renderArchiveList(
       <div class="archive-actions">
         <button type="button" class="btn btn-xs" data-archive-open="${escapeHtml(entry.id)}">Replay</button>
         <button type="button" class="btn btn-xs" data-archive-pgn="${escapeHtml(entry.id)}">PGN3</button>
-        <button type="button" class="btn btn-xs btn-danger" data-archive-delete="${escapeHtml(entry.id)}" title="Usuń">×</button>
+        <button type="button" class="btn btn-xs btn-danger" data-archive-delete="${escapeHtml(entry.id)}" title="${escapeHtml(t('history.archiveDeleteTitle'))}">×</button>
       </div>
     `;
     li.querySelector('[data-archive-open]')?.addEventListener('click', () => onOpen?.(entry));

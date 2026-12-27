@@ -1,5 +1,5 @@
-import { AI_LEVELS } from '../ai/levels.js';
 import { formatClock } from '../game/chess-clock.js';
+import { aiLevelLabel as getAiLevelLabel, t } from '../i18n/i18n.js';
 import { renderDrawAndGameActions } from './draw-controls.js';
 import { renderMoveHistory } from './history-view.js';
 import {
@@ -71,9 +71,9 @@ export function createGamePanel({
       aiStrategySelect.disabled = !allowHostControls;
     }
     pauseBtn.disabled = !allowHostControls;
-    pauseBtn.textContent = state.paused ? 'Wznów' : 'Pauza';
+    pauseBtn.textContent = state.paused ? t('topbar.resume') : t('topbar.pause');
     pauseBtn.classList.toggle('btn-paused', state.paused);
-    aiLevelLabel.textContent = AI_LEVELS[state.aiLevel].label;
+    aiLevelLabel.textContent = getAiLevelLabel(state.aiLevel);
     if (variantSelect) {
       variantSelect.value = state.engine.variant || 'classic';
       variantSelect.disabled = !allowHostControls || (state.engine.history.length > 0 && !state.engine.isGameOver);

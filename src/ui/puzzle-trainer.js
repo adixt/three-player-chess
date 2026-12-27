@@ -1,4 +1,5 @@
-import { PUZZLE_CATEGORIES, PUZZLES } from '../game/puzzles.js';
+import { PUZZLES } from '../game/puzzles.js';
+import { puzzleCategoryLabel, puzzleText, t } from '../i18n/i18n.js';
 
 export function createPuzzleTrainer({
   barEl,
@@ -31,8 +32,9 @@ export function createPuzzleTrainer({
       const opt = document.createElement('option');
       opt.value = puzzle.id;
       const done = solvedSet.has(puzzle.id) ? ' ✓' : '';
-      const cat = PUZZLE_CATEGORIES[puzzle.category] || puzzle.category;
-      opt.textContent = `${idx + 1}. [${cat}] ${puzzle.title}${done}`;
+      const cat = puzzleCategoryLabel(puzzle.category);
+      const copy = puzzleText(puzzle);
+      opt.textContent = `${idx + 1}. [${cat}] ${copy.title}${done}`;
       if (puzzle.id === activeId) opt.selected = true;
       selectEl.appendChild(opt);
     }
@@ -56,6 +58,19 @@ export function createPuzzleTrainer({
     }
   }
 
+  function localizedFeedback(state, copy) {
+    if (state.status === 'solved') return copy.successMessage;
+    if (state.status === 'wrong') return t('trainer.wrong');
+    if (state.hintLevel === 1) return t('trainer.hintPrefix', { text: copy.hint });
+    if (state.hintLevel >= 2) {
+      return t('trainer.fullHint', {
+        from: state.puzzle.solution.from,
+        to: state.puzzle.solution.to,
+      });
+    }
+    return copy.prompt;
+  }
+
   function render() {
     const state = session.getState();
     syncProgressBadge(state.progress);
@@ -63,22 +78,28 @@ export function createPuzzleTrainer({
     barEl.classList.toggle('hidden', !state.active);
     if (!state.active) return;
 
+    const copy = puzzleText(state.puzzle);
     populateSelect(state.puzzle.id);
-    const catLabel = PUZZLE_CATEGORIES[state.puzzle.category] || state.puzzle.category;
+    const catLabel = puzzleCategoryLabel(state.puzzle.category);
     const stars = '★'.repeat(state.puzzle.difficulty) + '☆'.repeat(Math.max(0, 3 - state.puzzle.difficulty));
     if (metaEl) {
-      metaEl.textContent = `${catLabel} • ${stars} • Postęp: ${state.progress.solvedIds.length}/${state.total}`;
+      metaEl.textContent = t('trainer.meta', {
+        category: catLabel,
+        stars,
+        solved: state.progress.solvedIds.length,
+        total: state.total,
+      });
     }
     if (promptEl) {
-      promptEl.textContent = state.puzzle.prompt;
+      promptEl.textContent = copy.prompt;
     }
     if (feedbackEl) {
-      feedbackEl.textContent = state.feedback;
+      feedbackEl.textContent = localizedFeedback(state, copy);
       feedbackEl.className = `trainer-feedback${state.status === 'solved' ? ' solved' : state.status === 'wrong' ? ' wrong' : ''}`;
     }
     if (hintBtn) {
       hintBtn.disabled = state.status === 'solved' || state.hintLevel >= 2;
-      hintBtn.textContent = state.hintLevel === 1 ? 'Pokaż strzałkę' : 'Podpowiedź';
+      hintBtn.textContent = state.hintLevel === 1 ? t('trainer.showArrow') : t('trainer.hint');
     }
     board?.setEngineHint?.(state.hintArrow);
   }
@@ -130,7 +151,7 @@ export function createPuzzleTrainer({
   function syncOpenButton({ online = false } = {}) {
     if (!openBtn) return;
     openBtn.disabled = online && !session.isActive();
-    openBtn.textContent = session.isActive() ? 'Wróć do gry' : 'Otwórz Trenera Rozetki';
+    openBtn.textContent = session.isActive() ? t('trainer.backToGame') : t('trainer.open');
   }
 
   openBtn?.addEventListener('click', () => {

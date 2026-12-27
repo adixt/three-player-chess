@@ -1,17 +1,19 @@
+import { formatPeerCount, t } from '../i18n/i18n.js';
 import { generateRoomCode } from '../online/room.js';
 import { renderQrCodeSvg } from './qr-code.js';
-
-const QUALITY_LABELS = {
-  good: 'Dobre',
-  fair: 'Średnie',
-  poor: 'Słabe',
-};
 
 const RELAY_LABELS = {
   nostr: 'Nostr',
   mqtt: 'MQTT',
   auto: 'Auto',
 };
+
+function qualityLabel(quality) {
+  if (quality === 'good') return t('p2p.qualityGood');
+  if (quality === 'fair') return t('p2p.qualityFair');
+  if (quality === 'poor') return t('p2p.qualityPoor');
+  return '';
+}
 
 export function createRoomPanel({
   nickInput, roomCodeInput, relaySelect, createRoomBtn, joinRoomBtn, copyLinkBtn, showQrBtn, leaveRoomBtn,
@@ -24,7 +26,7 @@ export function createRoomPanel({
   let lastQrUrl = '';
 
   function getNick() {
-    return nickInput.value.trim() || 'Gracz';
+    return nickInput.value.trim() || t('p2p.defaultNick');
   }
 
   function getRelay() {
@@ -57,9 +59,9 @@ export function createRoomPanel({
       try {
         renderQrCodeSvg(roomQrCanvas, shareUrl);
         lastQrUrl = shareUrl;
-        if (roomQrCaption) roomQrCaption.textContent = `Zeskanuj kod QR, aby dołączyć do pokoju ${code}`;
+        if (roomQrCaption) roomQrCaption.textContent = t('p2p.qrCaptionRoom', { code });
       } catch (error) {
-        if (roomQrCaption) roomQrCaption.textContent = `Nie udało się wygenerować kodu QR: ${error.message}`;
+        if (roomQrCaption) roomQrCaption.textContent = t('p2p.qrError', { message: error.message });
       }
     }
   }
@@ -87,36 +89,37 @@ export function createRoomPanel({
   ) {
     if (spectatorMode) {
       netPill.className = 'net-pill spectator';
-      netPill.textContent = 'Powtórka (Obserwator)';
-      roomRoleTag.textContent = 'Obserwator';
+      netPill.textContent = t('p2p.netSpectator');
+      roomRoleTag.textContent = t('p2p.roleObserver');
     } else if (connecting) {
       netPill.className = 'net-pill connecting';
-      netPill.textContent = 'Łączenie...';
-      roomRoleTag.textContent = 'Łączenie...';
+      netPill.textContent = t('p2p.netConnecting');
+      roomRoleTag.textContent = t('p2p.netConnecting');
     } else if (online) {
       const pingSuffix = pingMs !== null ? ` • ${pingMs} ms` : '';
+      const role = isHost ? t('p2p.roleHost') : t('p2p.roleGuest');
       netPill.className = 'net-pill online';
-      netPill.textContent = `Online • ${total} os. • ${isHost ? 'Host' : 'Gość'}${pingSuffix}`;
+      netPill.textContent = `${t('p2p.netOnline', { count: total, role })}${pingSuffix}`;
       roomRoleTag.textContent = isSeated
-        ? (isHost ? 'Jesteś Hostem' : 'Gość')
-        : `${isHost ? 'Host' : 'Gość'} • Obserwator`;
-      peerCountLabel.textContent = total === 1 ? '1 osoba' : total < 5 ? `${total} osoby` : `${total} osób`;
+        ? (isHost ? t('p2p.roleYouHost') : t('p2p.roleGuest'))
+        : `${role} • ${t('p2p.roleObserver')}`;
+      peerCountLabel.textContent = formatPeerCount(total);
       activeRoomCode.textContent = code;
       if (relayBadge) relayBadge.textContent = RELAY_LABELS[relay] || relay;
       if (pingBadge) {
         if (total < 2 || pingMs === null) {
           pingBadge.className = 'ping-badge';
-          pingBadge.textContent = 'Oczekiwanie…';
+          pingBadge.textContent = t('p2p.waitingPing');
         } else {
           pingBadge.className = `ping-badge ${quality}`;
-          pingBadge.textContent = `${pingMs} ms • ${QUALITY_LABELS[quality] || ''}`;
+          pingBadge.textContent = `${pingMs} ms • ${qualityLabel(quality)}`;
         }
       }
       renderQrIfVisible(code);
     } else {
       netPill.className = 'net-pill offline';
-      netPill.textContent = 'Offline';
-      roomRoleTag.textContent = 'Lokalnie';
+      netPill.textContent = t('p2p.netOffline');
+      roomRoleTag.textContent = t('p2p.local');
       if (relayBadge) relayBadge.textContent = '—';
       if (pingBadge) {
         pingBadge.className = 'ping-badge';
@@ -142,7 +145,7 @@ export function createRoomPanel({
   }
 
   const savedNick = localStorage.getItem('chess3_nick');
-  nickInput.value = savedNick || `Gracz${Math.floor(100 + Math.random() * 900)}`;
+  nickInput.value = savedNick || `${t('p2p.defaultNick')}${Math.floor(100 + Math.random() * 900)}`;
   nickInput.addEventListener('change', () => {
     const nick = getNick();
     localStorage.setItem('chess3_nick', nick);
@@ -172,9 +175,9 @@ export function createRoomPanel({
     const url = window.location.href;
     try {
       await navigator.clipboard.writeText(url);
-      notice('Link do pokoju skopiowany do schowka!');
+      notice(t('p2p.linkCopied'));
     } catch {
-      notice(`Skopiuj ręcznie: ${url}`);
+      notice(t('p2p.linkManual', { url }));
     }
   });
 

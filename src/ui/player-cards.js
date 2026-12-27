@@ -1,5 +1,6 @@
 import { PLAYERS } from '../chess/players.js';
 import { formatClock } from '../game/chess-clock.js';
+import { playerName, t } from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
 import { PIECE_SVG } from './piece-icons.js';
 
@@ -18,19 +19,19 @@ function formatSeatControls(id, seat, room, isHost) {
   if (!room.online) {
     return `
       <button type="button" class="btn btn-xs" data-toggle-kind="${id}">
-        ${seat.kind === 'ai' ? 'Bot AI' : 'Człowiek'}
+        ${seat.kind === 'ai' ? t('ai.bot') : t('status.human')}
       </button>
     `;
   }
   let html = '';
   const isMine = seat.kind === 'human' && seat.peerId === room.selfId;
   if (isMine) {
-    html += `<button type="button" class="btn btn-xs btn-danger" data-leave-seat="${id}">Wstań</button>`;
+    html += `<button type="button" class="btn btn-xs btn-danger" data-leave-seat="${id}">${t('players.stand')}</button>`;
   } else if (seat.kind === 'open' || seat.kind === 'ai') {
-    html += `<button type="button" class="btn btn-xs btn-primary" data-take-seat="${id}">Usiądź</button>`;
+    html += `<button type="button" class="btn btn-xs btn-primary" data-take-seat="${id}">${t('players.sit')}</button>`;
   }
   if (isHost && !(seat.kind === 'human' && seat.peerId)) {
-    html += `<button type="button" class="btn btn-xs" data-host-bot="${id}">${seat.kind === 'ai' ? 'Otwórz' : 'Dodaj Bota'}</button>`;
+    html += `<button type="button" class="btn btn-xs" data-host-bot="${id}">${seat.kind === 'ai' ? t('players.open') : t('players.addBot')}</button>`;
   }
   return html;
 }
@@ -49,18 +50,18 @@ function formatMaterialDiff(id, view, mats) {
 }
 
 function resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking, seat, readyLobby) {
-  if (view.winner === id) return 'Wygrana';
-  if (view.eliminated[id]) return 'Wyeliminowany';
-  if (view.drawReason !== null) return 'Remis';
+  if (view.winner === id) return t('players.stateWon');
+  if (view.eliminated[id]) return t('players.stateElim');
+  if (view.drawReason !== null) return t('players.stateDraw');
   if (readyLobby?.waiting && replayPly === null) {
-    if (seat.kind === 'ai') return 'Bot gotowy ✓';
-    if (seat.kind === 'open') return 'Wolne miejsce';
-    return readyLobby.ready?.[id] ? 'Gotowy ✓' : 'Czeka na gotowość';
+    if (seat.kind === 'ai') return t('players.stateBotReady');
+    if (seat.kind === 'open') return t('players.stateOpen');
+    return readyLobby.ready?.[id] ? t('players.stateReady') : t('players.stateWaitingReady');
   }
-  if (inCheck) return 'SZACH';
-  if (isActive && replayPly === null && aiThinking) return 'Myśli...';
-  if (isActive) return 'Ruch';
-  return 'Oczekuje';
+  if (inCheck) return t('players.stateCheck');
+  if (isActive && replayPly === null && aiThinking) return t('players.stateThinking');
+  if (isActive) return t('players.stateMove');
+  return t('players.stateWait');
 }
 
 export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction }) {
@@ -81,10 +82,12 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
     card.className = `player-card${isActive ? ' active' : ''}${isElim ? ' eliminated' : ''}`;
 
     const displayNick = seat.kind === 'ai'
-      ? `Bot AI (poz. ${aiLevel})`
+      ? t('ai.botShort', { level: aiLevel })
       : seat.peerId
-        ? seat.peerId === room.selfId && room.online ? `${nick} (Ty)` : seat.nick || 'Człowiek'
-        : 'Wolne miejsce';
+        ? seat.peerId === room.selfId && room.online
+          ? t('players.you', { nick })
+          : seat.nick || t('status.human')
+        : t('status.openSeat');
     const clockRunning = clockActive && replayPly === null && isActive && !paused && !readyLobby?.waiting && !engine.isGameOver && baseTimeSec > 0;
     const clockLow = baseTimeSec > 0 && !engine.eliminated[id] && clocksMs[id] < 30000;
     const caps = [...view.captured[id]].sort((a, b) => CAPTURE_SORT[a.type] - CAPTURE_SORT[b.type]);
@@ -96,7 +99,7 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
       <div class="player-top">
         <div class="player-info">
           <span class="swatch p${id}"></span>
-          <span class="player-name">${pl.name} • ${escapeHtml(displayNick)}</span>
+          <span class="player-name">${playerName(id)} • ${escapeHtml(displayNick)}</span>
         </div>
         <div class="clock-box${clockRunning ? ' running' : ''}${clockLow ? ' low' : ''}" data-clock-id="${id}">
           ${formatClock(clocksMs[id], baseTimeSec)}
@@ -108,7 +111,7 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
       </div>
       <div class="player-material">
         <div class="captured-strip">${capsHtml}</div>
-        <div class="mat-score">${mats[id]} pkt${formatMaterialDiff(id, view, mats)}</div>
+        <div class="mat-score">${t('players.points', { count: mats[id] })}${formatMaterialDiff(id, view, mats)}</div>
       </div>
     `;
     playersList.appendChild(card);

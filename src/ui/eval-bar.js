@@ -1,12 +1,12 @@
 import { formatEvalScore } from '../ai/analysis.js';
-import { PLAYERS } from '../chess/players.js';
+import { playerName, playerShort, t } from '../i18n/i18n.js';
 
 export function createEvalBar({ container, barEl, labelsEl, hintLabelEl, hintToggleBtn, onToggleHint }) {
   function syncToggle(showHint) {
     if (!hintToggleBtn) return;
     hintToggleBtn.classList.toggle('active', !!showHint);
     hintToggleBtn.setAttribute('aria-pressed', String(!!showHint));
-    hintToggleBtn.textContent = `Strzałka: ${showHint ? 'Wł' : 'Wył'}`;
+    hintToggleBtn.textContent = showHint ? t('eval.arrowOn') : t('eval.arrowOff');
   }
 
   hintToggleBtn?.addEventListener('click', () => {
@@ -21,7 +21,7 @@ export function createEvalBar({ container, barEl, labelsEl, hintLabelEl, hintTog
     if (!container) return;
     container.classList.toggle('loading', !!active);
     if (active && hintLabelEl) {
-      hintLabelEl.textContent = 'Analizuję…';
+      hintLabelEl.textContent = t('eval.analyzing');
     }
   }
 
@@ -41,7 +41,7 @@ export function createEvalBar({ container, barEl, labelsEl, hintLabelEl, hintTog
         if (seg) {
           const pct = Math.max(0, Math.min(100, shares[i] ?? 0));
           seg.style.width = `${pct}%`;
-          seg.title = `${PLAYERS[i].name}: ${pct.toFixed(1)}%`;
+          seg.title = `${playerName(i)}: ${pct.toFixed(1)}%`;
         }
       }
     }
@@ -49,22 +49,26 @@ export function createEvalBar({ container, barEl, labelsEl, hintLabelEl, hintTog
     if (labelsEl) {
       labelsEl.innerHTML = [0, 1, 2]
         .map((owner) => {
-          const text = formatEvalScore(scores[owner] ?? 0, { eliminated, winner, drawReason, owner });
+          const raw = formatEvalScore(scores[owner] ?? 0, { eliminated, winner, drawReason, owner });
+          const text = raw === 'WYGR' ? t('eval.winShort') : raw === 'OUT' ? t('eval.out') : raw;
           const pct = Math.round(shares[owner] ?? 0);
-          return `<span class="eval-score-chip eval-p${owner}"><strong>${PLAYERS[owner].short}</strong> ${text} <span class="eval-pct">${pct}%</span></span>`;
+          return `<span class="eval-score-chip eval-p${owner}"><strong>${playerShort(owner)}</strong> ${text} <span class="eval-pct">${pct}%</span></span>`;
         })
         .join('');
     }
 
     if (hintLabelEl) {
       if (winner !== null) {
-        hintLabelEl.textContent = `Koniec partii — zwycięstwo: ${PLAYERS[winner].name}`;
+        hintLabelEl.textContent = t('eval.gameOverWin', { player: playerName(winner) });
       } else if (drawReason !== null) {
-        hintLabelEl.textContent = 'Koniec partii — remis';
+        hintLabelEl.textContent = t('eval.gameOverDraw');
       } else if (bestMove?.notation) {
-        hintLabelEl.textContent = `Najlepszy ruch (${PLAYERS[analysis.turn ?? 0].short}): ${bestMove.notation}`;
+        hintLabelEl.textContent = t('eval.bestMove', {
+          player: playerShort(analysis.turn ?? 0),
+          notation: bestMove.notation,
+        });
       } else {
-        hintLabelEl.textContent = 'Brak podpowiedzi ruchu';
+        hintLabelEl.textContent = t('eval.noHint');
       }
     }
   }

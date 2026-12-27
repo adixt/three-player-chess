@@ -1,4 +1,4 @@
-import { PLAYERS } from '../chess/players.js';
+import { playerName, t } from '../i18n/i18n.js';
 
 export function renderDrawAndGameActions(
   { drawOfferBar, drawBtn, resignBtn, rematchBtn },
@@ -12,9 +12,9 @@ export function renderDrawAndGameActions(
 
   if (drawBtn) {
     drawBtn.disabled = !canAct;
-    if (canAct && drawVotes[actionSeat]) drawBtn.textContent = 'Cofnij remis';
-    else if (showDrawBar) drawBtn.textContent = 'Zaakceptuj remis';
-    else drawBtn.textContent = 'Zaproponuj remis';
+    if (canAct && drawVotes[actionSeat]) drawBtn.textContent = t('actions.cancelDraw');
+    else if (showDrawBar) drawBtn.textContent = t('actions.acceptDraw');
+    else drawBtn.textContent = t('actions.offerDraw');
   }
   if (resignBtn) resignBtn.disabled = !canAct;
   if (rematchBtn) {
@@ -33,17 +33,17 @@ export function renderDrawAndGameActions(
     .map((id) => {
       const agreed = drawVotes[id];
       if (!agreed && !room.online) {
-        return `<button type="button" class="btn btn-xs" data-draw-vote="${id}">Zgoda: ${PLAYERS[id].name}</button>`;
+        return `<button type="button" class="btn btn-xs" data-draw-vote="${id}">${t('actions.drawVoteBtn', { player: playerName(id) })}</button>`;
       }
-      return `<span class="vote-pill${agreed ? ' agreed' : ''}">${PLAYERS[id].name}${agreed ? ' ✓' : ' …'}</span>`;
+      return `<span class="vote-pill${agreed ? ' agreed' : ''}">${playerName(id)}${agreed ? ' ✓' : ' …'}</span>`;
     })
     .join('');
   const declineHtml = canAct
-    ? '<button type="button" class="btn btn-xs btn-danger" data-decline-draw>Odrzuć</button>'
+    ? `<button type="button" class="btn btn-xs btn-danger" data-decline-draw>${t('actions.decline')}</button>`
     : '';
   drawOfferBar.innerHTML = `
     <div class="draw-offer-head">
-      <span>Propozycja remisu (${pendingVotes.length}/${aliveHumans.length})</span>
+      <span>${t('actions.drawOfferTitle', { votes: pendingVotes.length, total: aliveHumans.length })}</span>
       ${declineHtml}
     </div>
     <div class="draw-offer-votes">${votesHtml}</div>

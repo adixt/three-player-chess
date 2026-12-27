@@ -1,4 +1,4 @@
-import { PLAYERS } from '../chess/players.js';
+import { formatMoveCount, getLocale, playerName, t } from '../i18n/i18n.js';
 
 export function createResumeDialog({
   modal, summaryEl, resumeRoomBtn, resumeBtn, discardBtn, onResumeRoom, onResume, onDiscard,
@@ -10,23 +10,24 @@ export function createResumeDialog({
   }
 
   function describe(data) {
-    const moves = data.state?.history?.length ?? 0;
-    const turn = PLAYERS[data.state?.turn ?? 0]?.name ?? 'Białe';
+    const moves = formatMoveCount(data.state?.history?.length ?? 0);
+    const turn = playerName(data.state?.turn ?? 0);
     const outcome = data.state?.winner !== null && data.state?.winner !== undefined
-      ? `Zakończona (zwycięstwo: ${PLAYERS[data.state.winner]?.name ?? '?'})`
+      ? t('resume.finishedWin', { player: playerName(data.state.winner) })
       : data.state?.drawReason
-        ? 'Zakończona remisem'
-        : `Tura: ${turn}`;
+        ? t('resume.finishedDraw')
+        : t('resume.turn', { player: turn });
     let when = '';
     if (typeof data.savedAt === 'number') {
       try {
-        when = ` • ${new Date(data.savedAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}`;
+        const loc = getLocale() === 'en' ? 'en-US' : 'pl-PL';
+        when = ` • ${new Date(data.savedAt).toLocaleString(loc, { dateStyle: 'short', timeStyle: 'short' })}`;
       } catch {
         when = '';
       }
     }
-    const roomPrefix = data.roomCode ? `Pokój P2P: ${data.roomCode} • ` : '';
-    return `Znaleziono zapisaną partię: ${roomPrefix}${moves} ruchów • ${outcome}${when}.`;
+    const room = data.roomCode ? t('resume.roomPrefix', { code: data.roomCode }) : '';
+    return t('resume.summary', { room, moves, outcome, when });
   }
 
   function open(data) {
@@ -34,13 +35,13 @@ export function createResumeDialog({
     summaryEl.textContent = describe(data);
     modal.classList.remove('hidden');
     if (data.roomCode && resumeRoomBtn) {
-      resumeRoomBtn.textContent = `Wróć do pokoju (${data.roomCode})`;
+      resumeRoomBtn.textContent = t('resume.roomBtn', { code: data.roomCode });
       resumeRoomBtn.classList.remove('hidden');
-      resumeBtn.textContent = 'Wznów lokalnie';
+      resumeBtn.textContent = t('resume.localBtn');
       resumeRoomBtn.focus();
     } else {
       resumeRoomBtn?.classList.add('hidden');
-      resumeBtn.textContent = 'Wznów partię';
+      resumeBtn.textContent = t('resume.gameBtn');
       resumeBtn.focus();
     }
   }

@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n.js';
+
 export function createNotationDialog({
   modal, textarea, noticeEl, showFenBtn, showPgnBtn, applyBtn, copyBtn, closeBtn,
   getFen, getPgn, onImport, canImport,
@@ -15,7 +17,7 @@ export function createNotationDialog({
     textarea.value = initialText;
     const allowed = canImport();
     applyBtn.disabled = !allowed;
-    setNotice(hint || (allowed ? 'Wklej zapis FEN3 lub PGN3 i kliknij „Wczytaj”.' : 'Tylko Host może wczytać pozycję w pokoju online.'));
+    setNotice(hint || (allowed ? t('import.defaultHint') : t('import.hostOnly')));
     modal.classList.remove('hidden');
     textarea.focus();
   }
@@ -27,24 +29,24 @@ export function createNotationDialog({
 
   showFenBtn.addEventListener('click', () => {
     textarea.value = getFen();
-    setNotice('Wygenerowano bieżącą pozycję FEN3.');
+    setNotice(t('import.fenReady'));
   });
   showPgnBtn.addEventListener('click', () => {
     textarea.value = getPgn();
-    setNotice('Wygenerowano zapis partii PGN3.');
+    setNotice(t('import.pgnReady'));
   });
   copyBtn.addEventListener('click', async () => {
     const text = textarea.value.trim();
     if (!text) {
-      setNotice('Pole jest puste.', true);
+      setNotice(t('import.empty'), true);
       return;
     }
     try {
       await navigator.clipboard.writeText(text);
-      setNotice('Skopiowano do schowka!');
+      setNotice(t('import.copied'));
     } catch {
       textarea.select();
-      setNotice('Zaznaczono tekst — skopiuj go skrótem Ctrl+C.');
+      setNotice(t('import.manualCopy'));
     }
   });
   applyBtn.addEventListener('click', () => {
@@ -52,7 +54,7 @@ export function createNotationDialog({
       onImport(textarea.value);
       close();
     } catch (error) {
-      setNotice(error?.message || 'Nie udało się wczytać zapisu.', true);
+      setNotice(error?.message || t('import.failed'), true);
     }
   });
   closeBtn.addEventListener('click', close);
