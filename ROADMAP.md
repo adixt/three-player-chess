@@ -1,27 +1,40 @@
 # Roadmapa projektu: Szachy 3-osobowe (Yalta 96)
 
-Dokument podsumowuje obecny stan aplikacji (`v3.0`) i wyznacza plan dalszego rozwoju wersji publikowanej na GitHub Pages. Logika gry, interfejs, bot i pokoje P2P są rozdzielone na spójne moduły SOLID w katalogu `src/`.
+Dokument podsumowuje obecny stan aplikacji (`v3.1`) i wyznacza plan dalszego rozwoju wersji publikowanej na GitHub Pages (`v3.2` → `v4.0`). Logika gry, interfejs, bot i pokoje P2P są rozdzielone na spójne moduły SOLID w katalogu `src/`.
 
 ---
 
-## 1. Stan obecny — co już jest zrealizowane (`v3.0`)
+## 1. Stan obecny — co już jest zrealizowane (`v3.1`)
 
 | Obszar | Zrealizowane funkcje |
 | :--- | :--- |
-| **Geometria i UI** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynne animacje przejść figur (w tym roszady) z poszanowaniem `prefers-reduced-motion`, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, 4 motywy planszy (*Drewno*, *Szmaragd*, *Ocean*, *Noc*) + tryb wysokiego kontrastu (paleta Okabe–Ito przyjazna dla daltonistów), wielojęzyczność **`PL` / `EN`** (`src/i18n/`) z wykrywaniem języka przeglądarki, responsywny layout z dolnymi zakładkami mobilnymi (`< 980px`). |
-| **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, zabezpieczenie przed biciem króla, eliminacja po szach-macie, czasie lub poddaniu z przeliczaniem odkrytych szachów/matów dla pozostałych graczy, rozróżnienie pata (3 os. vs remis 1 na 1), wykrywanie remisów (niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji, porozumienie graczy), konfigurowalne warianty zasad (*Klasyczny*, *Martwe przeszkody* z szarymi pionkami `XP`, *Nagła śmierć*), oś czasu (Replay timeline z pełnymi prawami roszady i `en passant` do analizy silnika), pomocnik rozetki i mapa ataków, eksport/import `FEN3` / `PGN3` (z obsługą `XP` i nagłówka `[RuleVariant]`) oraz linki do powtórek base64url (`?replay=...`). |
+| **Geometria, UI i Ergonomia** | Fizyczna plansza 96-polowa (Yalta) w SVG, płynne animacje przejść figur (w tym roszady) z poszanowaniem `prefers-reduced-motion`, płynny obrót perspektywy (0°/120°/240°) z kompensacją pionu figur i napisów, dwupoziomowy pasek górny z rozwijaną szufladą **Ustawień** (zwiniętą domyślnie na mobile), **tryb Zen** (pełny ekran planszy, `Esc` wychodzi), **kompaktowy pasek 3 zegarów przy planszy na mobile**, **linie szachu przez rozetkę** (`getCheckLines`), opcjonalne **potwierdzanie ruchu na dotyku** z podglądem na planszy, 3-krokowy **wizualny samouczek** (`src/ui/tutorial-dialog.js`), 4 motywy planszy (*Drewno*, *Szmaragd*, *Ocean*, *Noc*) + tryb wysokiego kontrastu (paleta Okabe–Ito przyjazna dla daltonistów), **pełna wielojęzyczność `PL` / `EN`** (UI + wszystkie komunikaty domenowe, głosowania, P2P i wpisy historii ruchów) z wykrywaniem języka przeglądarki. |
+| **Silnik reguł (`Chess3Engine`)** | Pełny graf ruchów 96 pól, rozgałęzianie przekątnych na centralnej rozetce, symetryczne skoki skoczka, roszady, bicie w przelocie (dla obu rywali), promocja pionka (z zabezpieczeniem przed przypadkowym wyborem i opcją Anuluj/Esc), szach od obu przeciwników, zabezpieczenie przed biciem króla, eliminacja po szach-macie, czasie lub poddaniu z przeliczaniem odkrytych szachów/matów dla pozostałych graczy, rozróżnienie pata (3 os. vs remis 1 na 1), wykrywanie remisów (niewystarczający materiał, zasada 50 ruchów, trzykrotne powtórzenie pozycji, porozumienie graczy), konfigurowalne warianty zasad (*Klasyczny*, *Martwe przeszkody* z szarymi pionkami `XP`, *Nagła śmierć*), oś czasu (Replay timeline z pełnymi prawami roszady i `en passant` do analizy silnika), pomocnik rozetki, linie szachu i mapa ataków, eksport/import `FEN3` / `PGN3` (z obsługą `XP` i nagłówka `[RuleVariant]`) oraz linki do powtórek base64url (`?replay=...`). |
 | **Bot AI i Analiza (Poziomy 1–8)** | Silnik Next-Gen z *make/unmake* (`src/ai/search-state.js`), szybkim sprawdzaniem legalności ruchów bez klonowania planszy, inkrementalnym haszem Zobrista i **trwałą tablicą transpozycji (65 536 wpisów)** w Web Workerze z separacją perspektywy gracza i strategii; wybór strategii 3-osobowej (**Paranoid**, **Anti-Leader**, **Best-Reply Search / BRS**), przeszukiwanie ciche (*Quiescence Search*), ocena końcówek (*mop-up* z odległością króli BFS), świadomość wariantów (*Nagła śmierć* i *Martwe przeszkody*), 4-rundowa książka debiutów Yalta-96 z filtrem bezpieczeństwa figur, leniwy analizator pozycji i całej partii (`src/ai/analysis.js`, `src/ai/analyzer.js`) zasilający 3-osobowy pasek ewaluacji, strzałkę najlepszego ruchu i wykres przewagi w Replay, konfiguracja ról (Człowiek / Bot AI), pauza, cofanie do tury człowieka, uwzględnianie remisów w ocenie oraz obsługa propozycji remisu. |
 | **Trener Rozetki (Zadania taktyczne)** | Wbudowany moduł szkoleniowy (`src/game/puzzles.js`, `src/ui/puzzle-trainer.js`) z 6 zweryfikowanymi zadaniami Yalta-96 (rozgałęzienia rozetki, podwójne szachy, maty z odsłony po eliminacji, *Nagła śmierć*) w języku **PL** i **EN**, 2-poziomowymi podpowiedziami (tekst + strzałka na planszy), automatycznym włączaniem linii rozetki, izolowaną planszą (nie przerywa partii) i trwałym zapisem postępów w `localStorage`. |
 | **Multiplayer P2P** | Połączenia WebRTC przez **Trystero** (Nostr / MQTT z ręcznym wyborem przekaźnika) bez backendu, pokoje na link (`?room=KOD`) z generatorem kodu QR SVG (`src/ui/qr-code.js`), opcjonalne lobby gotowości (przycisk „Gotowy” blokujący start i zegar do potwierdzenia przez uczestników), deterministyczny wybór i migracja Hosta, odzyskiwanie sesji pokoju Hosta po odświeżeniu (`F5`) z zachowaniem botów i otwartych miejsc dla gości, hybrydowy stolik (ludzie + boty + obserwatorzy z tagiem `• Obserwator` dla graczy bez miejsca), głosowane cofnięcie ruchu (*takeback* w P2P wymagające jednomyślnej zgody), synchronizowane poddanie, głosowanie za remisem (z czyszczeniem głosów po zmianie miejsca lub wyjściu gracza), rewanż z rotacją kolorów i synchronizowanym bilansem serii, okresowa korekta zegarów z kompensacją RTT, diagnostyka pingu i przekaźnika, czat i szybkie przyciski dyplomacji. |
-| **PWA, Dostępność WCAG i UX** | Aplikacja **PWA offline-first** (`public/manifest.webmanifest`, ikony PNG/SVG/maskable, Service Worker `public/sw.js` z automatyczną listą precache generowaną w `vite.config.js`, przycisk instalacji `beforeinstallprompt`), dostępność **WCAG** (link „Przejdź do planszy”, komunikaty `aria-live` `polite`/`assertive` w `src/ui/a11y-announcer.js`, pełna gra z klawiatury na `#boardSvg` z rotacją strzałek w `src/ui/board-keyboard.js` bez pułapki fokusu `Tab`, widoczne obrysy `:focus-visible` oraz fokus w oknie promocji), 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10` oraz kreator własnego limitu/inkrementu z opcjonalnym bonusem sekundowym za eliminację rywala), kolejkowanie ruchu (*premove*), auto-zapis w `localStorage`, utrwalane preferencje UI i motywu, lokalne archiwum partii (`PGN3`), interaktywny Replay i wykres przewagi, modal importu/eksportu `FEN3` / `PGN3`, udostępnianie powtórki (`?replay=...`), pomocnik rozetki i podgląd „Kto atakuje”, tryb strzałek na dotyku (4 kolory), **Drag & Drop** oraz dźwięki Web Audio API. |
+| **PWA, Dostępność WCAG i UX** | Aplikacja **PWA offline-first** (`public/manifest.webmanifest`, ikony PNG/SVG/maskable, Service Worker `public/sw.js` z automatyczną listą precache generowaną w `vite.config.js` i `{ ignoreVary: true }`, przycisk instalacji `beforeinstallprompt`), dostępność **WCAG** (link „Przejdź do planszy”, komunikaty `aria-live` `polite`/`assertive` w `src/ui/a11y-announcer.js`, pełna gra z klawiatury na `#boardSvg` z rotacją strzałek w `src/ui/board-keyboard.js` bez pułapki fokusu `Tab`, widoczne obrysy `:focus-visible` oraz fokus w oknie promocji), 3-osobowy zegar szachowy (`Bez limitu`, `3+2`, `5+3`, `10+5`, `15+10` oraz kreator własnego limitu/inkrementu z opcjonalnym bonusem sekundowym za eliminację rywala), kolejkowanie ruchu (*premove*), auto-zapis w `localStorage`, utrwalane preferencje UI i motywu, lokalne archiwum partii (`PGN3`), interaktywny Replay i wykres przewagi, modal importu/eksportu `FEN3` / `PGN3`, udostępnianie powtórki (`?replay=...`), pomocnik rozetki i podgląd „Kto atakuje”, tryb strzałek na dotyku (4 kolory), **Drag & Drop** oraz dźwięki Web Audio API. |
 | **Architektura i jakość** | Modularna architektura Clean Code / SOLID z podziałem odpowiedzialności na pakiety: `src/chess/`, `src/ai/`, `src/game/`, `src/online/`, `src/i18n/` oraz `src/ui/`. |
-| **Testy i publikacja** | 115 testów automatycznych (51 jednostkowych, 33 integracyjne, 31 Playwright E2E z lokalnym testowym przekaźnikiem Nostr). Vite buduje statyczną paczkę z manifestem PWA, ikonami i Service Workerem, a GitHub Actions (`.github/workflows/pages.yml`) publikuje katalog `dist/` na GitHub Pages. |
+| **Testy i publikacja** | 121 testów automatycznych (54 jednostkowe, 33 integracyjne, 34 Playwright E2E z lokalnym testowym przekaźnikiem Nostr). Vite buduje statyczną paczkę z manifestem PWA, ikonami i Service Workerem, a GitHub Actions (`.github/workflows/pages.yml`) publikuje katalog `dist/` na GitHub Pages. |
 
 ---
 
-## 2. Podsumowanie stanu po `v3.0`
+## 2. Analiza obecnych ograniczeń i kierunków rozwoju po `v3.1`
 
-Wszystkie osiem zaplanowanych etapów roadmapy (`v1.0` → `v3.0`) zostało zrealizowanych. Dalszy rozwój może obejmować np. dodatkowe zestawy łamigłówek taktycznych, turnieje szwajcarskie/kołowe w P2P oraz eksport/import ustawień i archiwum partii.
+### A. Balans 3-osobowy i reguły turniejowe
+* **Punktacja promująca pasywność:** obecny bilans serii (`1 / 0 / 0`) nie nagradza 2. miejsca ani samodzielnych eliminacji rywali.
+* **Brak danych o asymetrii kolorów:** brakuje skryptu symulacji `AI vs AI` mierzącego realny winrate `Białe / Czarne / Czerwone` w poszczególnych wariantach.
+* **Sztywny pat w 3 osoby:** przyda się opcjonalne *zamrożenie przy pacie* (utrata tur zamiast eliminacji) oraz wariant *Bounty*.
+
+### B. Silnik AI i głębia analizy
+* **Poziomy 1–3 i książka debiutów:** losowy `blunder` potrafi oddać hetmana; książka debiutów nie ma bezpiecznika taktycznego przed oczywistymi biciami/matami.
+* **Brak osobnej konfiguracji AI per miejsce** oraz zaawansowanych technik wyszukiwania (*killer moves*, *history heuristic*, *check extensions*, *LMR*, para gońców, mobilność, bezpieczeństwo króla poza *Nagłą śmiercią*).
+* **Brak oznaczania jakości ruchów** (`!!`, `!`, `?!`, `?`, `??`) w Replay i podsumowaniu partii.
+
+### C. Edytor, Trener 2.0, Odporność P2P i Profil
+* **Brak Edytora Pozycji (Board Setup)** i **Trenera Rozetki 2.0** (zadania 2-ruchowe i z perspektywy Czarnych/Czerwonych).
+* **P2P i PWA:** brak 45-sekundowego okna *reconnect* z rezerwacją miejsca, rate-limitingu czatu/głosowań oraz wydzielenia ciężkich chunków Trystero z początkowego precache SW.
+* **Brak lokalnych statystyk i kopii zapasowej profilu JSON.**
 
 ---
 
@@ -78,6 +91,29 @@ Wszystkie osiem zaplanowanych etapów roadmapy (`v1.0` → `v3.0`) zostało zrea
 * [x] **Motywy planszy i tryb kontrastowy:** Wybór palet kolorystycznych planszy (*Drewno*, *Szmaragd*, *Ocean*, *Noc*) oraz tryb wysokiego kontrastu / przyjazny dla daltonistów (wyraźniejsze rozróżnienie Białych, Czarnych i Czerwonych).
 * [x] **Dostępność WCAG:** Komunikaty `aria-live` (`polite` / `assertive`) o turze, szachu, macie i wyniku, skip-link, `:focus-visible` oraz pełna obsługa wybierania pól i wykonywania ruchów z klawiatury.
 
+### Etap 9 — `v3.1` Reorganizacja UI/UX, Mobilna Ergonomia i Pełne `PL` / `EN` (Zrealizowane)
+* [x] **Dwupoziomowy topbar i szuflada Ustawień:** Rozdzielenie głównych akcji partii od rozwijanego paska `#settingsBar` (domyślnie zwiniętego na mobile).
+* [x] **Domknięcie i18n do 100%:** Przetłumaczenie komunikatów systemowych (`controller`, `game-feedback`, `draw-voting`, `takeback-voting`, `ready-lobby`, `game-connection`, `series`) oraz wpisów historii (`czas (eliminacja)`, `poddanie`, `remis (porozumienie)`).
+* [x] **Linie szachu przez rozetkę i potwierdzenie ruchu:** Wizualna linia ataku od szachującej figury do króla (również przez centralną rozetkę, z przełącznikiem `#checkLinesToggle`) oraz opcjonalne zatwierdzanie ruchu na dotyku z podglądem na planszy.
+* [x] **Tryb Zen, mobilne zegary i samouczek:** Pełnoekranowy tryb Zen (`Esc` wychodzi), kompaktowy pasek 3 zegarów nad planszą na mobile oraz 3-krokowy wizualny samouczek z przejściem do Trenera Rozetki.
+
+### Etap 10 — `v3.2` Balans 3-osobowy, Punktacja Turniejowa i Benchmark Symulacyjny (Najbliższe kroki)
+* [ ] **Tryby punktacji serii:** Wybór między *Klasycznym* (`1 / 0 / 0`), *Podium* (`3 / 1 / 0`) oraz *Bounty* (`+0.5` za własnoręczną eliminację rywala — przeciwdziała pasywnej grze).
+* [ ] **Nowe reguły opcjonalne:** *Zamrożenie przy pacie* (zamiast natychmiastowej eliminacji w 3 os.) oraz opcjonalny wariant *Bounty / Capture the King*.
+* [ ] **Benchmark balansu `AI vs AI`:** Skrypt CLI (`npm run sim:balance`) rozgrywający serię partii w tle i raportujący winrate Białych/Czarnych/Czerwonych, średnią długość partii oraz skuteczność strategii *Paranoid* vs *Anti-Leader* vs *BRS*.
+
+### Etap 11 — `v3.3` Silnik AI v2, Naturalne Poziomy i Głębsza Analiza Replay
+* [ ] **Konfiguracja AI per miejsce:** Osobny poziom (1–8) i strategia (*Paranoid* / *Anti-Leader* / *BRS*) dla każdego bota przy stoliku oraz uwzględnienie strategii w głosowaniu za remisem.
+* [ ] **Taktyczne wzmocnienie silnika:** *Killer moves*, *history heuristic*, *check extensions*, *LMR*, ocena pary gońców, mobilności i bezpieczeństwa króla we wszystkich wariantach oraz bezpiecznik taktyczny przed ruchem z książki debiutów.
+* [ ] **Naturalne poziomy 1–5:** Zastąpienie losowego `blunder` wyborem **softmax (temperatura)** na ocenionych ruchach bez bezsensownego podstawiania hetmana.
+* [ ] **Oznaczenia jakości ruchów w Replay:** Automatyczne tagi (`!!`, `!`, `?!`, `?`, `??`) i licznik błędów dla każdego z 3 graczy w podsumowaniu partii.
+
+### Etap 12 — `v4.0` Edytor Pozycji, Trener 2.0, Odporniejszy P2P i Statystyki
+* [ ] **Edytor Planszy (Board Setup):** Ręczne ustawianie figur, praw roszady, tury i wariantu, start gry z AI z dowolnej pozycji i udostępnianie własnych zadań linkiem `?puzzle=...`.
+* [ ] **Trener Rozetki 2.0:** Łamigłówki 2-ruchowe (z odpowiedzią bota), zadania z perspektywy Czarnych i Czerwonych oraz rozszerzenie puli (12–18 zadań).
+* [ ] **Odporniejszy P2P i szybsze PWA:** 45-sekundowe okno *reconnect* z rezerwacją miejsca, rate-limiting czatu/głosowań oraz wydzielenie ciężkich chunków Trystero z początkowego precache SW.
+* [ ] **Lokalne statystyki i backup:** Statystyki wygranych wg koloru/wariantu/poziomu bota oraz eksport/import całego profilu w JSON.
+
 ---
 
 ## 4. Checklista publikacji na GitHub Pages
@@ -86,6 +122,8 @@ Wszystkie osiem zaplanowanych etapów roadmapy (`v1.0` → `v3.0`) zostało zrea
 * [ ] Ustawić **GitHub Actions** jako źródło w **Settings → Pages**.
 * [ ] Sprawdzić wynik workflow **Test and deploy GitHub Pages** po zmianie na `main`.
 * [ ] Przetestować na [stronie produkcyjnej](https://adixt.github.io/three-player-chess/) poniższe scenariusze:
+  * zwijany pasek Ustawień (szczególnie na mobile), tryb Zen (`Esc`), kompaktowy pasek zegarów na mobile, 3-krokowy samouczek, linie szachu przez rozetkę i potwierdzanie ruchu na dotyku,
+  * pełne tłumaczenie `EN` (również komunikatów systemowych, historii ruchów, głosowań i P2P),
   * instalację PWA, rejestrację Service Workera oraz grę offline z Botem AI po wyłączeniu sieci,
   * przełączanie języka `PL` / `EN` (i automatyczne wykrywanie `navigator.language`), motywów planszy oraz trybu wysokiego kontrastu,
   * grę z klawiatury na planszy (`Tab` → `#boardSvg` → Strzałki → `Enter`/`Spacja`) i komunikaty `aria-live`,

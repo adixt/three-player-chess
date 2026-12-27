@@ -1,9 +1,9 @@
-import { PLAYERS } from '../chess/players.js';
+import { playerName, playerShort, t } from '../i18n/i18n.js';
 
 function emptySlot(id) {
   return {
     id,
-    name: PLAYERS[id]?.name || `Gracz ${id + 1}`,
+    name: playerName(id) || `Gracz ${id + 1}`,
     wins: 0,
     draws: 0,
     losses: 0,
@@ -20,10 +20,10 @@ function emptyState() {
 }
 
 function baseSeatName(seat, seatIdx, aiLevel) {
-  if (!seat) return PLAYERS[seatIdx]?.name || `Gracz ${seatIdx + 1}`;
-  if (seat.kind === 'ai') return `Bot AI (poz. ${aiLevel ?? 4})`;
-  if (seat.kind === 'open') return `Wolne miejsce`;
-  return seat.nick?.trim() || PLAYERS[seatIdx]?.name || `Gracz ${seatIdx + 1}`;
+  if (!seat) return playerName(seatIdx) || `Gracz ${seatIdx + 1}`;
+  if (seat.kind === 'ai') return t('ai.botShort', { level: aiLevel ?? 4 });
+  if (seat.kind === 'open') return t('status.openSeat');
+  return seat.nick?.trim() || playerName(seatIdx) || `Gracz ${seatIdx + 1}`;
 }
 
 function isValidSlot(slot) {
@@ -62,7 +62,7 @@ export function createSeriesTracker() {
           aiCounters.set(item.raw, num);
           slot.name = `Bot AI #${num}`;
         } else {
-          slot.name = `${item.raw} (${PLAYERS[item.seatIdx]?.short || item.seatIdx + 1})`;
+          slot.name = `${item.raw} (${playerShort(item.seatIdx) || item.seatIdx + 1})`;
         }
       } else {
         slot.name = item.raw;

@@ -1,7 +1,7 @@
 import { createArrowDefs, renderBoardAnnotations, renderEngineHintArrow } from './board-annotations.js';
 import { animatePieceNodes, computeMoveAnimations, prefersReducedMotion } from './board-animation.js';
 import { buildGeometry, pointInQuad } from './board-geometry.js';
-import { renderAttackOverlay, renderRosetteGuides } from './board-helpers-layer.js';
+import { renderAttackOverlay, renderCheckLines, renderRosetteGuides } from './board-helpers-layer.js';
 import { PIECE_SVG } from './piece-icons.js';
 import { createSvgEl, polyPoints } from './svg-utils.js';
 
@@ -128,7 +128,8 @@ export function createBoardGraphics(svg, viewButtons) {
     dragState,
     premoves,
     premoveTargets,
-    focusedSq = null
+    focusedSq = null,
+    pendingMove = null
   ) {
     overlayGroup.innerHTML = '';
     hintsGroup.innerHTML = '';
@@ -136,6 +137,22 @@ export function createBoardGraphics(svg, viewButtons) {
     if (engine.lastMove) {
       addOverlay(engine.lastMove.from, 'overlay-last');
       addOverlay(engine.lastMove.to, 'overlay-last');
+    }
+
+    if (pendingMove && typeof pendingMove.from === 'number' && typeof pendingMove.to === 'number') {
+      addOverlay(pendingMove.from, 'overlay-confirm');
+      addOverlay(pendingMove.to, 'overlay-confirm');
+      const a = geo.squares[pendingMove.from].center;
+      const b = geo.squares[pendingMove.to].center;
+      hintsGroup.appendChild(
+        createSvgEl('line', {
+          x1: a.x.toFixed(2),
+          y1: a.y.toFixed(2),
+          x2: b.x.toFixed(2),
+          y2: b.y.toFixed(2),
+          class: 'confirm-preview-line',
+        })
+      );
     }
 
     for (const pm of premoves) {
@@ -252,12 +269,13 @@ export function createBoardGraphics(svg, viewButtons) {
 
   function render({
     engine, graph, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag,
-    showRosette = false, showAttackers = false, inspectedSq = null, engineHint = null,
-    premoves = [], premoveTargets = [], skipAnimation = false, ply = 0, focusedSq = null,
+    showRosette = false, showAttackers = false, showCheckLines = true, inspectedSq = null, engineHint = null,
+    premoves = [], premoveTargets = [], skipAnimation = false, ply = 0, focusedSq = null, pendingMove = null,
   }) {
-    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets, focusedSq);
+    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets, focusedSq, pendingMove);
     helperGroup.innerHTML = '';
     renderRosetteGuides(helperGroup, geo.squares, showRosette);
+    renderCheckLines(helperGroup, geo.squares, engine, graph || engine.graph, showCheckLines);
     renderAttackOverlay(helperGroup, geo.squares, engine, graph || engine.graph, showAttackers, inspectedSq);
     renderPieces(engine, dragState, { skipAnimation, ply });
     renderEngineHintArrow(engineHintGroup, geo.squares, engineHint);

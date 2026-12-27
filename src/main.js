@@ -30,6 +30,8 @@ import { createResumeDialog } from './ui/resume-dialog.js';
 import { createRoomPanel } from './ui/room-panel.js';
 import { createThemeManager } from './ui/themes.js';
 import { createTimeControlDialog, syncTimeControlSelect } from './ui/time-control-dialog.js';
+import { createTutorialDialog } from './ui/tutorial-dialog.js';
+import { createUiSettings } from './ui/ui-settings.js';
 
 const byId = (id) => document.getElementById(id);
 const elements = (...ids) => Object.fromEntries(ids.map((id) => [id, byId(id)]));
@@ -61,8 +63,14 @@ function stripRoomParam() {
   }
 }
 
+function squareLabelById(sq) {
+  const { p, f, r } = fromId(sq);
+  return yaltaLabel(p, f, r);
+}
+
 const activeLocale = initLocale();
 const themeManager = createThemeManager();
+const uiSettings = createUiSettings();
 const announcer = createA11yAnnouncer({
   politeEl: byId('a11yLivePolite'),
   assertiveEl: byId('a11yLiveAssertive'),
@@ -79,6 +87,37 @@ const relaySelect = byId('relaySelect');
 const themeSelect = byId('themeSelect');
 const contrastBtn = byId('contrastBtn');
 const langSelect = byId('langSelect');
+const settingsBtn = byId('settingsBtn');
+const settingsBar = byId('settingsBar');
+const zenBtn = byId('zenBtn');
+const exitZenBtn = byId('exitZenBtn');
+const tutorialBtn = byId('tutorialBtn');
+const checkLinesToggle = byId('checkLinesToggle');
+const confirmMoveToggle = byId('confirmMoveToggle');
+const confirmMoveBar = byId('confirmMoveBar');
+
+let mobileSettingsOpen = false;
+let pendingConfirmMove = null;
+
+function isMobileViewport() {
+  return window.innerWidth < 980;
+}
+
+function syncSettingsDrawer() {
+  if (!settingsBar || !settingsBtn) return;
+  const desktopOpen = uiSettings.getState().settingsOpenDesktop;
+  settingsBar.dataset.open = String(desktopOpen);
+  settingsBar.dataset.mobileOpen = String(mobileSettingsOpen);
+  const expanded = isMobileViewport() ? mobileSettingsOpen : desktopOpen;
+  settingsBtn.setAttribute('aria-expanded', String(expanded));
+  settingsBtn.classList.toggle('settings-open', expanded);
+}
+
+function syncZenButtons() {
+  const active = uiSettings.isZenMode();
+  zenBtn?.setAttribute('aria-pressed', String(active));
+  zenBtn?.classList.toggle('zen-active', active);
+}
 
 function syncSoundButton(enabled) {
   controls.soundBtn.textContent = enabled ? t('topbar.soundOn') : t('topbar.soundOff');
@@ -92,9 +131,69 @@ function syncContrastButton() {
   contrastBtn.classList.toggle('btn-contrast-active', high);
 }
 
+function renderConfirmMoveBar() {
+  if (!confirmMoveBar) return;
+  if (!pendingConfirmMove) {
+    confirmMoveBar.classList.add('hidden');
+    confirmMoveBar.replaceChildren();
+    return;
+  }
+  const fromLbl = squareLabelById(pendingConfirmMove.from);
+  const toLbl = squareLabelById(pendingConfirmMove.to);
+  const prompt = document.createElement('span');
+  prompt.textContent = t('confirm.prompt', { from: fromLbl, to: toLbl });
+
+  const actions = document.createElement('div');
+  actions.className = 'confirm-move-actions';
+
+  const yesBtn = document.createElement('button');
+  yesBtn.type = 'button';
+  yesBtn.id = 'confirmMoveYesBtn';
+  yesBtn.className = 'btn btn-xs btn-primary';
+  yesBtn.textContent = t('confirm.yes');
+  yesBtn.addEventListener('click', () => {
+    const move = pendingConfirmMove;
+    clearPendingConfirm();
+    if (move && !puzzleSession.isActive()) {
+      game.playLocalMove(move);
+    }
+  });
+
+  const noBtn = document.createElement('button');
+  noBtn.type = 'button';
+  noBtn.id = 'confirmMoveNoBtn';
+  noBtn.className = 'btn btn-xs';
+  noBtn.textContent = t('confirm.no');
+  noBtn.addEventListener('click', () => {
+    clearPendingConfirm();
+  });
+
+  actions.append(yesBtn, noBtn);
+  confirmMoveBar.replaceChildren(prompt, actions);
+  confirmMoveBar.classList.remove('hidden');
+}
+
+function clearPendingConfirm() {
+  if (!pendingConfirmMove) return;
+  pendingConfirmMove = null;
+  board.setPendingMove(null);
+  renderConfirmMoveBar();
+}
+
+function requestConfirmMove(move) {
+  pendingConfirmMove = move;
+  board.clearSelection();
+  board.setPendingMove(move);
+  renderConfirmMoveBar();
+}
+
 applyDomTranslations(document);
 if (langSelect) langSelect.value = activeLocale;
 if (themeSelect) themeSelect.value = themeManager.getState().theme;
+if (checkLinesToggle) checkLinesToggle.checked = uiSettings.getState().showCheckLines;
+if (confirmMoveToggle) confirmMoveToggle.checked = uiSettings.getState().confirmMove;
+syncSettingsDrawer();
+syncZenButtons();
 syncContrastButton();
 
 controls.autoRotateToggle.checked = prefs.autoRotate;
@@ -226,8 +325,7 @@ function formatAttackersInfo(sq) {
     helperInfo.textContent = t('board.helperEmpty');
     return;
   }
-  const { p, f, r } = fromId(sq);
-  const label = yaltaLabel(p, f, r);
+  const label = squareLabelById(sq);
   const state = puzzleSession.isActive() ? puzzleSession.getEngine() : game.getDisplayState();
   const attackers = getSquareAttackers(state.board, engine.graph, state.eliminated, sq);
   if (!attackers.length) {
@@ -236,6 +334,16 @@ function formatAttackersInfo(sq) {
   }
   const list = attackers.map((a) => `${playerName(a.owner)} (${pieceName(a.type)})`).join(', ');
   helperInfo.textContent = t('board.helperAttackers', { label, list });
+}
+
+function isAnyModalOpen() {
+  return (
+    promotion.isOpen()
+    || notationDialog.isOpen()
+    || resumeDialog.isOpen()
+    || timeControlDialog.isOpen()
+    || tutorialDialog.isOpen()
+  );
 }
 
 const board = createBoardView({
@@ -247,17 +355,31 @@ const board = createBoardView({
   canMove: (owner) => (puzzleSession.isActive() ? owner === 0 && puzzleSession.canMove() : game.canMove(owner)),
   canPremove: (owner) => (puzzleSession.isActive() ? false : game.canPremove(owner)),
   getPremoves: () => (puzzleSession.isActive() ? [] : game.getVisiblePremoves()),
-  onMove: (move) => (puzzleSession.isActive() ? puzzleTrainer.handleMove(move) : game.playLocalMove(move)),
+  onMove(move) {
+    if (puzzleSession.isActive()) {
+      puzzleTrainer.handleMove(move);
+      return;
+    }
+    if (uiSettings.getState().confirmMove) {
+      requestConfirmMove(move);
+      return;
+    }
+    clearPendingConfirm();
+    game.playLocalMove(move);
+  },
   onPremove: (move) => {
+    clearPendingConfirm();
     if (!puzzleSession.isActive()) game.queuePremove(move);
   },
   onCancelPremove: () => {
+    clearPendingConfirm();
     if (!puzzleSession.isActive()) game.cancelPremoves();
   },
-  isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen() || timeControlDialog.isOpen(),
+  isPromotionOpen: isAnyModalOpen,
   onInspectSquare: formatAttackersInfo,
   onFocusSquare: (sq, ctx) => announcer.announceSquare(sq, ctx.displayState, ctx),
 });
+
 const roomPanel = createRoomPanel({
   ...elements('nickInput', 'roomCodeInput', 'relaySelect', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'showQrBtn', 'leaveRoomBtn'),
   ...elements('roomQrBox', 'roomQrCanvas', 'roomQrCaption', 'readyLobbyToggle'),
@@ -278,7 +400,7 @@ const chat = createChatPanel({
 const gamePanel = createGamePanel({
   ...controls,
   ...elements(
-    'statusBanner', 'spectatorBar', 'premoveBanner', 'playersList', 'seriesBoard', 'aiLevelLabel',
+    'statusBanner', 'spectatorBar', 'premoveBanner', 'mobileClockBar', 'playersList', 'seriesBoard', 'aiLevelLabel',
     'readyLobbyBar', 'takebackOfferBar', 'drawOfferBar', 'drawBtn', 'resignBtn', 'rematchBtn',
     'replayStartBtn', 'replayPrevBtn', 'replayNextBtn', 'replayEndBtn', 'shareReplayBtn',
   ),
@@ -344,6 +466,18 @@ const game = createGameController({
   engine, board, promotion, storage, archive,
   view: {
     renderStatus(state) {
+      if (
+        pendingConfirmMove
+        && (
+          state.replayPly !== null
+          || state.engine.isGameOver
+          || state.paused
+          || state.spectatorMode
+          || !state.engine.getLegalMoves(pendingConfirmMove.from).some((m) => m.to === pendingConfirmMove.to)
+        )
+      ) {
+        clearPendingConfirm();
+      }
       const room = online.status();
       const isHost = online.isHost();
       const isSeated = !room.online || state.seats.some((s) => s.kind === 'human' && s.peerId === room.selfId);
@@ -411,6 +545,7 @@ const puzzleTrainer = createPuzzleTrainer({
     btn?.setAttribute('aria-pressed', String(enabled));
   },
   onEnter() {
+    clearPendingConfirm();
     analyzer.cancel();
     evalBar.setVisible(false);
     evalChart.setVisible(false);
@@ -422,6 +557,22 @@ const puzzleTrainer = createPuzzleTrainer({
     byId('statusBanner')?.classList.remove('hidden');
     puzzleTrainer.syncOpenButton({ online: online.status().online });
     game.render();
+  },
+});
+const tutorialDialog = createTutorialDialog({
+  modal: byId('tutorialModal'),
+  titleEl: byId('tutorialStepTitle'),
+  stepBadgeEl: byId('tutorialStepBadge'),
+  diagramEl: byId('tutorialDiagram'),
+  bodyEl: byId('tutorialBody'),
+  dotsEl: byId('tutorialDots'),
+  prevBtn: byId('tutorialPrevBtn'),
+  nextBtn: byId('tutorialNextBtn'),
+  finishBtn: byId('tutorialFinishBtn'),
+  openTrainerBtn: byId('tutorialOpenTrainerBtn'),
+  closeBtn: byId('tutorialCloseBtn'),
+  onOpenTrainer() {
+    if (!online.status().online) puzzleTrainer.open();
   },
 });
 const online = createGameConnection({
@@ -494,6 +645,8 @@ function rerenderLocaleDependentUi() {
   applyDomTranslations(document);
   syncSoundButton(sounds.isEnabled());
   syncContrastButton();
+  renderConfirmMoveBar();
+  tutorialDialog.render();
   evalBar.syncToggle(showEngineHint);
   game.render();
   renderArchive();
@@ -510,6 +663,38 @@ function rerenderLocaleDependentUi() {
   }
   formatAttackersInfo(lastInspectedSq);
 }
+
+settingsBtn?.addEventListener('click', () => {
+  if (isMobileViewport()) {
+    mobileSettingsOpen = !mobileSettingsOpen;
+  } else {
+    uiSettings.setSettingsOpenDesktop(!uiSettings.getState().settingsOpenDesktop);
+  }
+  syncSettingsDrawer();
+});
+window.addEventListener('resize', syncSettingsDrawer);
+
+zenBtn?.addEventListener('click', () => {
+  uiSettings.toggleZenMode();
+  syncZenButtons();
+});
+exitZenBtn?.addEventListener('click', () => {
+  uiSettings.setZenMode(false);
+  syncZenButtons();
+});
+
+tutorialBtn?.addEventListener('click', () => tutorialDialog.open(0));
+
+checkLinesToggle?.addEventListener('change', () => {
+  const enabled = checkLinesToggle.checked;
+  uiSettings.setShowCheckLines(enabled);
+  board.setCheckLines(enabled);
+});
+confirmMoveToggle?.addEventListener('change', () => {
+  const enabled = confirmMoveToggle.checked;
+  uiSettings.setConfirmMove(enabled);
+  if (!enabled) clearPendingConfirm();
+});
 
 themeSelect?.addEventListener('change', () => {
   themeManager.setTheme(themeSelect.value);
@@ -545,7 +730,10 @@ controls.soundBtn.addEventListener('click', () => {
 });
 controls.pauseBtn.addEventListener('click', game.togglePause);
 controls.undoBtn.addEventListener('click', () => online.requestTakeback('toggle'));
-controls.resetBtn.addEventListener('click', game.reset);
+controls.resetBtn.addEventListener('click', () => {
+  clearPendingConfirm();
+  game.reset();
+});
 byId('drawBtn').addEventListener('click', () => online.requestDraw('toggle'));
 byId('resignBtn').addEventListener('click', () => online.requestResign());
 byId('rematchBtn').addEventListener('click', game.rematch);
@@ -604,11 +792,22 @@ arrowPalette.querySelectorAll('[data-arrow-color]').forEach((btn) => {
 byId('clearArrowsBtn').addEventListener('click', () => board.clearAnnotations());
 
 bindReplayShortcuts({
-  isBlocked: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen() || timeControlDialog.isOpen(),
+  isBlocked: isAnyModalOpen,
   onStep: (delta) => game.stepReplay(delta),
   onStart: () => game.setReplayPly(0),
   onEnd: () => game.exitReplay(),
-  onEscape: () => game.cancelPremoves(),
+  onEscape() {
+    if (pendingConfirmMove) {
+      clearPendingConfirm();
+      return;
+    }
+    if (uiSettings.isZenMode()) {
+      uiSettings.setZenMode(false);
+      syncZenButtons();
+      return;
+    }
+    game.cancelPremoves();
+  },
 });
 
 const hasSavedProgress = (saved) => saved && (saved.state?.history?.length > 0 || saved.state?.initialFen);
@@ -618,6 +817,7 @@ const replayParam = params.get('replay');
 const urlRoomCode = normalizeRoomCode(params.get('room') || '');
 const hostSessionRoom = normalizeRoomCode(readSessionKey(HOST_ROOM_SESSION_KEY));
 
+board.setCheckLines(uiSettings.getState().showCheckLines);
 board.rotate(0);
 game.render();
 renderArchive();

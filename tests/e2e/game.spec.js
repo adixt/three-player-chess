@@ -899,3 +899,117 @@ test('PWA manifest and icons load, Service Worker caches app shell, and offline 
   await context.setOffline(false);
 });
 
+test('settings drawer, Zen mode, 3-step tutorial and mobile compact clocks work across desktop and mobile', async ({ page }) => {
+  // Desktop settings drawer toggles and persists
+  await expect(page.locator('#settingsBar')).toBeVisible();
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsBar')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#settingsBar')).toBeHidden();
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsBar')).toBeVisible();
+
+  // Zen mode hides chrome and Escape exits cleanly
+  await page.locator('#zenBtn').click();
+  await expect(page.locator('html')).toHaveAttribute('data-zen', 'true');
+  await expect(page.locator('.topbar')).toBeHidden();
+  await expect(page.locator('#exitZenBtn')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('html')).toHaveAttribute('data-zen', 'false');
+  await expect(page.locator('.topbar')).toBeVisible();
+
+  // 3-step tutorial opens, steps through, and launches Rosette Trainer
+  await page.locator('#tutorialBtn').click();
+  const modal = page.getByRole('dialog', { name: 'Szybki samouczek — Yalta 96' });
+  await expect(modal).toBeVisible();
+  await expect(page.locator('#tutorialStepBadge')).toHaveText('Krok 1/3');
+  await page.locator('#tutorialNextBtn').click();
+  await expect(page.locator('#tutorialStepBadge')).toHaveText('Krok 2/3');
+  await page.locator('#tutorialNextBtn').click();
+  await expect(page.locator('#tutorialStepBadge')).toHaveText('Krok 3/3');
+  await page.locator('#tutorialOpenTrainerBtn').click();
+  await expect(modal).toBeHidden();
+  await expect(page.locator('#trainerBar')).toBeVisible();
+  await page.locator('#exitTrainerBtn').click();
+
+  // Mobile: settings collapsed by default, compact clock bar stays visible on Chat tab
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('#settingsBar')).toBeHidden();
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsBar')).toBeVisible();
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsBar')).toBeHidden();
+
+  await page.locator('#mobileTabs [data-tab="chat"]').click();
+  await expect(page.locator('#mobileClockBar')).toBeVisible();
+  await expect(page.locator('[data-mobile-clock-id="0"]')).toBeVisible();
+  await expect(page.locator('[data-mobile-clock-id="1"]')).toBeVisible();
+  await expect(page.locator('[data-mobile-clock-id="2"]')).toBeVisible();
+});
+
+test('visual check lines render across the rosette and confirm-move guards moves before executing', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+
+  // Confirm-move workflow: cancel keeps move unplayed, confirm executes e2-e4
+  await page.locator('#confirmMoveToggle').check();
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await expect(page.locator('#confirmMoveBar')).toBeVisible();
+  await expect(page.locator('#confirmMoveBar')).toContainText('e2 → e4');
+  await expect(page.locator('.confirm-preview-line')).toHaveCount(1);
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+
+  await page.locator('#confirmMoveNoBtn').click();
+  await expect(page.locator('#confirmMoveBar')).toBeHidden();
+  await expect(page.locator('#moveCount')).toHaveText('0 ruchów');
+
+  await clickSquare(page, 12);
+  await clickSquare(page, 28);
+  await page.locator('#confirmMoveYesBtn').click();
+  await expect(page.locator('#confirmMoveBar')).toBeHidden();
+  await expect(page.locator('#moveHistory li')).toHaveText('1. B e2-e4');
+  await page.locator('#confirmMoveToggle').uncheck();
+
+  // Rosette Trainer puzzle #3 (double-check-both): f2 -> d4 gives double check through rosette
+  await page.locator('#openTrainerBtn').click();
+  await page.locator('#trainerSelect').selectOption('double-check-both');
+  await clickSquare(page, 13); // f2 bishop
+  await clickSquare(page, 27); // d4 rosette center
+  await expect(page.locator('.check-line')).toHaveCount(2);
+  await expect(page.locator('.check-source-ring')).toHaveCount(2);
+
+  // Toggling #checkLinesToggle off hides check lines immediately
+  await page.locator('#checkLinesToggle').uncheck();
+  await expect(page.locator('.check-line')).toHaveCount(0);
+  await page.locator('#checkLinesToggle').check();
+  await expect(page.locator('.check-line')).toHaveCount(2);
+});
+
+test('English locale translates all domain messages, history notations, voting and rematch notices', async ({ browser }) => {
+  const enContext = await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' });
+  const page = await enContext.newPage();
+  await page.goto('./');
+  await useHumanSeats(page);
+
+  await page.locator('#customTimeBtn').click();
+  await page.locator('#customElimBonusInput').fill('15');
+  await page.locator('#customTimeApplyBtn').click();
+
+  await page.locator('#resignBtn').click();
+  await expect(page.locator('#moveHistory li').last()).toContainText('resigned');
+  await expect(page.locator('#chatMessages')).toContainText('White resigned and are eliminated.');
+  await expect(page.locator('#chatMessages')).toContainText('Remaining players receive +15s elimination bonus!');
+
+  await page.locator('#drawBtn').click();
+  await expect(page.locator('#chatMessages')).toContainText('Black offer a draw (1/2).');
+  await page.locator('[data-draw-vote="2"]').click();
+  await expect(page.locator('#statusBanner')).toContainText('Draw — agreement');
+  await expect(page.locator('#chatMessages')).toContainText('Game drawn by mutual agreement.');
+
+  await page.locator('#rematchBtn').click();
+  await expect(page.locator('#chatMessages')).toContainText('Rematch started with rotated colors');
+  await enContext.close();
+});
+
+

@@ -1,4 +1,4 @@
-import { PLAYERS } from '../chess/players.js';
+import { playerName, t } from '../i18n/i18n.js';
 
 function isValidSeat(seatId) {
   return seatId === 0 || seatId === 1 || seatId === 2;
@@ -39,11 +39,7 @@ export function createReadyLobby({ engine, getSeats, onSystemMessage }) {
     if (enabled === normalized) return false;
     enabled = normalized;
     ready = [false, false, false];
-    onSystemMessage?.(
-      enabled
-        ? 'Włączono lobby gotowości — kliknij „Gotowy”, aby rozpocząć partię.'
-        : 'Wyłączono lobby gotowości — partia jest otwarta.'
-    );
+    onSystemMessage?.(t(enabled ? 'ready.enabled' : 'ready.disabled'));
     return true;
   }
 
@@ -61,13 +57,13 @@ export function createReadyLobby({ engine, getSeats, onSystemMessage }) {
     const readyCount = humans.filter((i) => isReady(i)).length;
     const allReady = humans.length > 0 && readyCount === humans.length;
     if (allReady) {
-      onSystemMessage?.('Wszyscy gracze gotowi — partia rozpoczęta!');
+      onSystemMessage?.(t('ready.allReady'));
     } else {
-      onSystemMessage?.(
-        next
-          ? `${PLAYERS[seatId].name} potwierdzili gotowość (${readyCount}/${humans.length}).`
-          : `${PLAYERS[seatId].name} cofnęli gotowość (${readyCount}/${humans.length}).`
-      );
+      onSystemMessage?.(t(next ? 'ready.confirmed' : 'ready.cancelled', {
+        player: playerName(seatId),
+        count: readyCount,
+        total: humans.length,
+      }));
     }
     return { changed: true, allReady };
   }

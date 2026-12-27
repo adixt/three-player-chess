@@ -19,11 +19,13 @@ export function createBoardView({
   let arrowColor = 'green';
   let showRosette = false;
   let showAttackers = false;
+  let showCheckLines = true;
   let inspectedSq = null;
   let engineHint = null;
   let skipNextAnimation = false;
   let focusedSq = null;
   let pointerDownActive = false;
+  let pendingMove = null;
 
   function renderBoard() {
     const display = getDisplayState();
@@ -43,6 +45,7 @@ export function createBoardView({
       arrowDrag,
       showRosette,
       showAttackers,
+      showCheckLines,
       inspectedSq,
       engineHint,
       premoves: getPremoves(),
@@ -50,6 +53,7 @@ export function createBoardView({
       skipAnimation,
       ply,
       focusedSq,
+      pendingMove,
     });
   }
 
@@ -476,6 +480,20 @@ export function createBoardView({
     renderBoard();
   }
 
+  function setCheckLines(enabled) {
+    showCheckLines = Boolean(enabled);
+    renderBoard();
+  }
+
+  function setPendingMove(move) {
+    const next = move && typeof move.from === 'number' && typeof move.to === 'number'
+      ? { from: move.from, to: move.to }
+      : null;
+    if (pendingMove?.from === next?.from && pendingMove?.to === next?.to) return;
+    pendingMove = next;
+    renderBoard();
+  }
+
   return {
     render: renderBoard,
     rotate: graphics.rotate,
@@ -486,6 +504,9 @@ export function createBoardView({
     setArrowColor,
     setHelpers,
     getHelpers: () => ({ rosette: showRosette, attackers: showAttackers, inspectedSq }),
+    setCheckLines,
+    getCheckLinesEnabled: () => showCheckLines,
+    setPendingMove,
     setEngineHint,
   };
 }
