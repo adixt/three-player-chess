@@ -5,13 +5,14 @@ import { Chess3Engine } from '../chess/engine.js';
 import { detectNotationFormat, exportFEN3, exportPGN3, loadFEN3, loadPGN3, parsePGN3 } from '../chess/notation.js';
 import { PLAYERS } from '../chess/players.js';
 import { buildReplayUrl, decodeReplayParam } from '../chess/replay-link.js';
-import { isValidVariant, VARIANT_LABELS } from '../chess/variants.js';
+import { isValidVariant } from '../chess/variants.js';
+import { formatMoveCount, playerName, t, variantLabel } from '../i18n/i18n.js';
 import { adjustClocksForLatency } from '../online/p2p-sync.js';
 import { createChessClock, formatTimeControlValue, parseTimeControl } from './chess-clock.js';
 import { createDrawVoting } from './draw-voting.js';
 import {
   computeRematchViewRotation,
-  DRAW_MESSAGES,
+  drawSystemMessage,
   eliminationSystemMessage,
   toneForElimination,
   toneForMove,
@@ -59,7 +60,7 @@ export function createGameController({
 
   function playerDisplayNames() {
     return seats.map((seat, i) =>
-      seat.kind === 'ai' ? `Bot AI (poz. ${aiLevel})` : seat.nick || PLAYERS[i].name
+      seat.kind === 'ai' ? t('ai.botShort', { level: aiLevel }) : seat.nick || playerName(i)
     );
   }
 
@@ -270,7 +271,10 @@ export function createGameController({
     if (newlyEliminated > 0 && !engine.isGameOver && clock.baseTimeSec > 0 && clock.elimBonusSec > 0) {
       const credited = clock.awardEliminationBonus(owner, newlyEliminated);
       if (credited.length > 0) {
-        view.onSystemMessage?.(`${PLAYERS[owner].name} otrzymują +${clock.elimBonusSec * newlyEliminated}s bonusu za eliminację!`);
+        view.onSystemMessage?.(t('sys.elimBonusPlayer', {
+          player: playerName(owner),
+          bonus: clock.elimBonusSec * newlyEliminated,
+        }));
       }
     }
 
@@ -282,7 +286,7 @@ export function createGameController({
 
     view.playTone(toneForMove(engine, move, events));
     if (events.includes('draw')) {
-      view.onSystemMessage?.(DRAW_MESSAGES[engine.drawReason] || 'Partia zakończona remisem.');
+      view.onSystemMessage?.(drawSystemMessage(engine.drawReason));
     }
     if (!engine.isGameOver) autoRotate();
     else recordFinishedGame({ updateSeries: true });
@@ -336,7 +340,7 @@ export function createGameController({
     const outcomeMsg = eliminationSystemMessage(engine, events);
     if (outcomeMsg) view.onSystemMessage?.(outcomeMsg);
     if (creditedBonus.length > 0) {
-      view.onSystemMessage?.(`Pozostali gracze otrzymują +${clock.elimBonusSec}s bonusu za eliminację!`);
+      view.onSystemMessage?.(t('sys.elimBonusRemaining', { bonus: clock.elimBonusSec }));
     }
     if (!engine.isGameOver) autoRotate();
     else recordFinishedGame({ updateSeries: true });
@@ -389,7 +393,7 @@ export function createGameController({
       takebackVoting.clear();
       replay.resetLive();
       view.playTone('draw');
-      view.onSystemMessage?.(DRAW_MESSAGES.agreement);
+      view.onSystemMessage?.(drawSystemMessage('agreement'));
       recordFinishedGame({ updateSeries: true });
     });
     if (changed) {
@@ -433,7 +437,7 @@ export function createGameController({
     if (spectatorMode || !network.isHost()) return false;
     const wasVoted = takebackVoting.hasVoted(seatId);
     const { changed, accepted } = takebackVoting.vote(seatId, action, () => {
-      view.onSystemMessage?.('Cofnięto ruch za zgodą graczy.');
+      view.onSystemMessage?.(t('sys.takebackApplied'));
       performUndo({ stepOverBots: true });
     });
     if (changed && !accepted) {
@@ -544,7 +548,7 @@ export function createGameController({
     clearBoardAndReplay();
     const rot = computeRematchViewRotation(seats, network.status());
     if (rot !== null) board.rotate(rot);
-    view.onSystemMessage?.('Rozpoczęto rewanż z rotacją kolorów (Białe → Czarne → Czerwone).');
+    view.onSystemMessage?.(t('sys.rematchStarted'));
     render();
     persist();
     network.broadcast();
@@ -628,7 +632,7 @@ export function createGameController({
     paused = false;
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
-    view.onSystemMessage?.(`Ustawiono wariant zasad: ${VARIANT_LABELS[variant]}.`);
+    view.onSystemMessage?.(t('sys.variantSet', { variant: variantLabel(variant) }));
     render();
     persist();
     network.broadcast();
@@ -655,14 +659,17 @@ export function createGameController({
     readyLobby.reset({ keepEnabled: false });
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant);
-    view.onSystemMessage?.(`Otwarto powtórkę partii (${engine.history.length} ruchów, wariant: ${VARIANT_LABELS[engine.variant]}).`);
+    view.onSystemMessage?.(t('sys.replayOpened', {
+      count: formatMoveCount(engine.history.length),
+      variant: variantLabel(engine.variant),
+    }));
     render();
     return { moves: engine.history.length, variant: engine.variant };
   }
 
   function openArchivedGame(entry) {
     if (!entry || typeof entry.pgn !== 'string') {
-      throw new Error('Brak zapisu PGN3 dla wybranej partii.');
+      throw new Error(t('sys.archiveNoPgn'));
     }
     const parsed = parsePGN3(entry.pgn, engine.graph);
     const names = Array.isArray(entry.players) && entry.players.length === 3
@@ -671,7 +678,7 @@ export function createGameController({
     bot.cancel();
     promotion.close();
     engine.loadFull(parsed.engine.serializeFull());
-    seats = names.map((nick, i) => humanSeat('spectator', nick || PLAYERS[i].name));
+    seats = names.map((nick, i) => humanSeat('spectator', nick || playerName(i)));
     spectatorMode = true;
     gameRecorded = true;
     paused = false;
@@ -681,7 +688,10 @@ export function createGameController({
     readyLobby.reset({ keepEnabled: false });
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant);
-    view.onSystemMessage?.(`Otwarto partię z archiwum (${engine.history.length} ruchów, wariant: ${VARIANT_LABELS[engine.variant]}).`);
+    view.onSystemMessage?.(t('sys.archiveOpened', {
+      count: formatMoveCount(engine.history.length),
+      variant: variantLabel(engine.variant),
+    }));
     render();
     return { moves: engine.history.length, variant: engine.variant };
   }
@@ -733,7 +743,7 @@ export function createGameController({
     clearBoardAndReplay();
     view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
     board.rotate(seats[engine.turn]?.kind === 'human' ? PLAYERS[engine.turn].rotView : 0);
-    view.onSystemMessage?.('Wznowiono ostatnią zapisaną partię.');
+    view.onSystemMessage?.(t('sys.resumedSaved'));
     render();
     persist();
     maybeTriggerBot();
@@ -750,7 +760,7 @@ export function createGameController({
 
   function importNotation(rawText) {
     if (!network.isHost()) {
-      throw new Error('Tylko Host może wczytać pozycję w pokoju online.');
+      throw new Error(t('import.hostOnly'));
     }
     const format = detectNotationFormat(rawText);
     const scratch = new Chess3Engine(engine.graph);
@@ -771,8 +781,8 @@ export function createGameController({
     clearBoardAndReplay();
     view.onSystemMessage?.(
       format === 'fen3'
-        ? 'Wczytano pozycję z zapisu FEN3.'
-        : `Wczytano partię PGN3 (${engine.history.length} ruchów).`
+        ? t('sys.importedFen')
+        : t('sys.importedPgn', { count: formatMoveCount(engine.history.length) })
     );
     render();
     persist();

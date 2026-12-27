@@ -1,5 +1,6 @@
 import { PLAYERS } from '../chess/players.js';
 import { applySeatAction, humanSeat, localSeats, openSeat, releaseSeats } from '../game/seats.js';
+import { t } from '../i18n/i18n.js';
 import { createP2PSync } from './p2p-sync.js';
 import { createRoomSession } from './room.js';
 
@@ -22,7 +23,7 @@ function buildRecoveredSeats(savedSeats, selfId, nick) {
   if (hostSeatIdx < 0) hostSeatIdx = 0;
   const seats = savedSeats.map((seat, idx) => {
     if (idx === hostSeatIdx) return humanSeat(selfId, nick);
-    if (seat?.kind === 'ai') return { kind: 'ai', peerId: null, nick: 'Bot AI' };
+    if (seat?.kind === 'ai') return { kind: 'ai', peerId: null, nick: t('ai.bot') };
     return openSeat();
   });
   return { seats, hostSeatIdx };
@@ -35,9 +36,9 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
     connect,
     getNick: panel.getNick,
     events: {
-      onInvalidCode: () => panel.notice('Podaj kod pokoju.'),
+      onInvalidCode: () => panel.notice(t('conn.enterCode')),
       onConnecting() {
-        panel.notice('Łączenie z siecią WebRTC...');
+        panel.notice(t('conn.connecting'));
         game.renderStatus();
       },
       onJoin(code) {
@@ -48,14 +49,14 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
           game.seats = seats;
           board.rotate(PLAYERS[hostSeatIdx].rotView);
           panel.setRoomLink(code);
-          panel.notice(`Przywrócono pokój ${code} jako Host. Wyślij link znajomym!`);
-          chat.system(`Przywrócono sesję pokoju ${code}.`);
+          panel.notice(t('conn.restoredHost', { code }));
+          chat.system(t('conn.restoredChat', { code }));
         } else {
           game.seats = [humanSeat(room.status().selfId, panel.getNick()), openSeat(), openSeat()];
           board.rotate(0);
           panel.setRoomLink(code);
-          panel.notice(`Połączono z pokojem ${code}. Wyślij link znajomym!`);
-          chat.system(`Dołączyłeś do pokoju ${code}.`);
+          panel.notice(t('conn.joinedNotice', { code }));
+          chat.system(t('conn.joinedChat', { code }));
         }
         if (room.isHost()) saveHostSession(code);
         p2pSync.start();
@@ -68,8 +69,8 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         panel.setRoomLink(null);
         if (notify) {
           saveHostSession(null);
-          panel.notice('Wrócono do trybu lokalnego.');
-          chat.system('Opuszczono pokój online.');
+          panel.notice(t('conn.leftNotice'));
+          chat.system(t('conn.leftChat'));
           game.onLeaveRoom?.();
         }
         game.render();
@@ -78,12 +79,12 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
       onError(error) {
         pendingRecovery = null;
         p2pSync.stop();
-        panel.notice(`Błąd połączenia P2P: ${error.message || 'brak dostępu do sieci'}`);
+        panel.notice(t('conn.error', { message: error.message || t('conn.noNetwork') }));
         game.renderStatus();
       },
       onHostChanged() {
         saveHostSession(room.status().code);
-        chat.system('Przejąłeś rolę Hosta pokoju.');
+        chat.system(t('conn.becameHost'));
         broadcast();
         p2pSync.syncClockNow();
         game.maybeTriggerBot();
@@ -92,7 +93,7 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         broadcast(peerId);
         p2pSync.pingNow();
         p2pSync.syncClockNow();
-        chat.system('Nowy gracz dołączył do pokoju.');
+        chat.system(t('conn.peerJoined'));
         playTone('chat');
         game.renderStatus();
       },
@@ -101,7 +102,7 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         game.onSeatChanged?.();
       },
       onPeerLeave(nick) {
-        chat.system(`${nick} opuścił pokój.`);
+        chat.system(t('conn.peerLeft', { nick }));
         broadcast();
         game.render();
       },
@@ -119,10 +120,10 @@ export function createGameConnection({ connect, game, board, panel, chat, playTo
         else broadcast(peerId);
       },
       onSeat(data, peerId) {
-        if (room.isHost()) changeSeat(data.seatId, data.action, peerId, data.nick || 'Gracz');
+        if (room.isHost()) changeSeat(data.seatId, data.action, peerId, data.nick || t('p2p.defaultNick'));
       },
       onChat(data) {
-        chat.add(data.author || 'Gracz', data.text || '', false, data.seatId);
+        chat.add(data.author || t('p2p.defaultNick'), data.text || '', false, data.seatId);
         playTone('chat');
       },
       onResign(_data, peerId) {

@@ -172,6 +172,21 @@ export function formatPeerCount(n) {
   return count === 1 ? '1 osoba' : count < 5 ? `${count} osoby` : `${count} osób`;
 }
 
+export function formatHistoryNotation(notation) {
+  if (typeof notation !== 'string') return '';
+  if (currentLocale !== 'en') return notation;
+  if (notation.startsWith('czas (eliminacja)')) {
+    return t('history.timeout') + notation.slice('czas (eliminacja)'.length);
+  }
+  if (notation.startsWith('poddanie')) {
+    return t('history.resign') + notation.slice('poddanie'.length);
+  }
+  if (notation.startsWith('remis (porozumienie)')) {
+    return t('history.drawAgreement') + notation.slice('remis (porozumienie)'.length);
+  }
+  return notation;
+}
+
 export function applyDomTranslations(root = globalThis.document) {
   if (!root) return;
   if (root.documentElement) {

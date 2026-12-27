@@ -1,5 +1,5 @@
 import { formatClock } from '../game/chess-clock.js';
-import { aiLevelLabel as getAiLevelLabel, t } from '../i18n/i18n.js';
+import { aiLevelLabel as getAiLevelLabel, playerShort, t } from '../i18n/i18n.js';
 import { renderDrawAndGameActions } from './draw-controls.js';
 import { renderMoveHistory } from './history-view.js';
 import {
@@ -12,8 +12,28 @@ import { renderSeriesBoard } from './series-board.js';
 import { renderStatusBanner } from './status-banner.js';
 import { syncTimeControlSelect } from './time-control-dialog.js';
 
+function renderMobileClocks(container, state) {
+  if (!container) return;
+  const view = state.displayState;
+  container.innerHTML = [0, 1, 2]
+    .map((id) => {
+      const isElim = view.eliminated[id];
+      const isActive = !view.isGameOver && view.turn === id;
+      const inCheck = !isElim && view.isInCheck(id);
+      const low = state.baseTimeSec > 0 && !state.engine.eliminated[id] && state.clocksMs[id] < 30000;
+      const cls = `mobile-clock-chip${isActive ? ' active' : ''}${inCheck ? ' check' : ''}${isElim ? ' eliminated' : ''}`;
+      return `
+        <div class="${cls}" data-mobile-seat="${id}">
+          <span class="mobile-clock-left"><span class="swatch p${id}"></span>${playerShort(id)}</span>
+          <span class="mobile-clock-val${low ? ' low' : ''}" data-mobile-clock-id="${id}">${formatClock(state.clocksMs[id], state.baseTimeSec)}</span>
+        </div>
+      `;
+    })
+    .join('');
+}
+
 export function createGamePanel({
-  statusBanner, spectatorBar, premoveBanner, playersList, seriesBoard, moveHistoryEl, moveCountEl,
+  statusBanner, spectatorBar, premoveBanner, mobileClockBar, playersList, seriesBoard, moveHistoryEl, moveCountEl,
   readyLobbyBar, takebackOfferBar, drawOfferBar, drawBtn, resignBtn, rematchBtn,
   replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
   undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, aiLevelSlider, aiLevelLabel, aiStrategySelect, pauseBtn,
@@ -36,6 +56,7 @@ export function createGamePanel({
       spectatorBar.classList.toggle('hidden', !state.spectatorMode);
     }
     renderStatusBanner(statusBanner, state);
+    renderMobileClocks(mobileClockBar, state);
     renderPremoveBanner({ premoveBanner }, state.premoves, { onCancelPremove });
     renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction });
     renderReadyLobbyBar({ readyLobbyBar }, state, { onToggleReady });
@@ -87,10 +108,18 @@ export function createGamePanel({
   }
 
   function updateClock(owner, ms, baseTimeSec) {
+    const formatted = formatClock(ms, baseTimeSec);
+    const isLow = ms < 30000;
     const node = playersList.querySelector(`[data-clock-id="${owner}"]`);
-    if (!node) return;
-    node.textContent = formatClock(ms, baseTimeSec);
-    node.classList.toggle('low', ms < 30000);
+    if (node) {
+      node.textContent = formatted;
+      node.classList.toggle('low', isLow);
+    }
+    const mobileNode = mobileClockBar?.querySelector(`[data-mobile-clock-id="${owner}"]`);
+    if (mobileNode) {
+      mobileNode.textContent = formatted;
+      mobileNode.classList.toggle('low', isLow);
+    }
   }
 
   return { render, updateClock };

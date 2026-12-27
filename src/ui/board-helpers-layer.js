@@ -1,5 +1,6 @@
 import {
   getBoardAttackMap,
+  getCheckLines,
   getSquareAttackers,
   ROSETTE_DARK_RAYS,
   ROSETTE_DARK_SQUARES,
@@ -61,6 +62,33 @@ export function renderAttackOverlay(group, squares, state, graph, enabled, inspe
     const { x, y } = squares[att.from].center;
     group.appendChild(
       createSvgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 15, class: `attacker-source-ring attacker-p${att.owner}` })
+    );
+  }
+}
+
+export function renderCheckLines(group, squares, state, graph, enabled = true) {
+  if (!enabled || !graph || !state?.board || !state?.eliminated) return;
+  const lines = getCheckLines(state.board, graph, state.eliminated);
+  for (const line of lines) {
+    const pts = line.path
+      .map((id) => `${squares[id].center.x.toFixed(1)},${squares[id].center.y.toFixed(1)}`)
+      .join(' ');
+    group.appendChild(
+      createSvgEl('polyline', {
+        points: pts,
+        class: `check-line check-line-p${line.attacker}`,
+        'data-check-line': 'true',
+      })
+    );
+    const src = squares[line.from].center;
+    group.appendChild(
+      createSvgEl('circle', {
+        cx: src.x.toFixed(1),
+        cy: src.y.toFixed(1),
+        r: 16.5,
+        class: `check-source-ring check-line-p${line.attacker}`,
+        'data-check-source': String(line.from),
+      })
     );
   }
 }

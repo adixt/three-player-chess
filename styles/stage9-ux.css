@@ -1,0 +1,280 @@
+/* Etap 9 (v3.1): dwupoziomowy topbar, ustawienia, tryb Zen, mobilne zegary, linie szachu, potwierdzenie ruchu, samouczek */
+
+.topbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.topbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+}
+
+.topbar-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.topbar-settings[data-open="false"] {
+  display: none;
+}
+
+.btn.settings-open,
+.btn.zen-active {
+  background: rgba(212, 163, 89, 0.24);
+  border-color: var(--accent);
+  color: #ffe3b3;
+}
+
+/* Tryb Zen (pełny ekran planszy) */
+html[data-zen="true"] .topbar,
+html[data-zen="true"] .sidebar,
+html[data-zen="true"] .mobile-tabs {
+  display: none !important;
+}
+
+html[data-zen="true"] .app {
+  max-width: 100%;
+  padding: 10px;
+}
+
+html[data-zen="true"] .workspace {
+  grid-template-columns: 1fr;
+}
+
+html[data-zen="true"] .board-stage {
+  position: static;
+  min-height: calc(100vh - 20px);
+  justify-content: center;
+}
+
+html[data-zen="true"] .board-wrapper {
+  max-width: min(82vh, 820px);
+}
+
+.zen-exit-btn {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 160;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+html[data-zen="false"] .zen-exit-btn {
+  display: none !important;
+}
+
+/* Kompaktowy pasek zegarów na mobile */
+.mobile-clock-bar {
+  display: none;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mobile-clock-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: var(--panel-dark);
+  border: 1px solid var(--panel-border);
+  font-size: 0.74rem;
+  min-width: 0;
+}
+
+.mobile-clock-chip.active {
+  border-color: var(--accent);
+  background: rgba(212, 163, 89, 0.14);
+}
+
+.mobile-clock-chip.check {
+  border-color: #e53935;
+  background: rgba(229, 57, 53, 0.18);
+}
+
+.mobile-clock-chip.eliminated {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.mobile-clock-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.mobile-clock-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-clock-val.low {
+  color: #ffb4b2;
+}
+
+@media (max-width: 979px) {
+  .topbar-settings[data-mobile-open="false"] {
+    display: none;
+  }
+
+  .topbar-settings[data-mobile-open="true"] {
+    display: flex;
+  }
+
+  .mobile-clock-bar {
+    display: grid;
+  }
+}
+
+/* Linie szachu przez rozetkę */
+.check-line {
+  fill: none;
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 8 5;
+  opacity: 0.9;
+  pointer-events: none;
+  animation: checkDash 1.1s linear infinite;
+}
+
+.check-source-ring {
+  fill: none;
+  stroke-width: 3.2;
+  opacity: 0.94;
+  pointer-events: none;
+}
+
+.check-line-p0 {
+  stroke: #fff3d1;
+}
+
+.check-line-p1 {
+  stroke: #7dd3fc;
+}
+
+.check-line-p2 {
+  stroke: #ff5252;
+}
+
+[data-contrast="high"] .check-line-p0 {
+  stroke: #ffffff;
+  stroke-width: 5;
+}
+
+[data-contrast="high"] .check-line-p1 {
+  stroke: #38bdf8;
+  stroke-width: 5;
+}
+
+[data-contrast="high"] .check-line-p2 {
+  stroke: #ff7a00;
+  stroke-width: 5;
+}
+
+@keyframes checkDash {
+  from { stroke-dashoffset: 26; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-line {
+    animation: none;
+  }
+}
+
+/* Potwierdzenie ruchu (ergonomia dotyku) */
+.confirm-move-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: rgba(242, 184, 58, 0.16);
+  border: 1px solid rgba(242, 184, 58, 0.55);
+  color: #ffeab3;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.confirm-move-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overlay-confirm {
+  fill: rgba(242, 184, 58, 0.42);
+}
+
+.confirm-preview-line {
+  stroke: rgba(242, 184, 58, 0.92);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  stroke-dasharray: 7 5;
+  pointer-events: none;
+}
+
+/* Szybki samouczek 3-krokowy */
+.tutorial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-diagram {
+  margin: 10px auto;
+  max-width: 260px;
+  display: flex;
+  justify-content: center;
+}
+
+.tutorial-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.tutorial-body {
+  font-size: 0.86rem;
+  line-height: 1.48;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.tutorial-dots {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.tutorial-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4b463d;
+}
+
+.tutorial-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}

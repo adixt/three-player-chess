@@ -19,37 +19,51 @@
   <div id="a11yLivePolite" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="a11yLiveAssertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 
+  <button type="button" id="exitZenBtn" class="btn btn-primary zen-exit-btn" data-i18n="ui.zenExit">Wyjdź z trybu Zen (Esc)</button>
+
   <div class="app">
     <header class="topbar">
-      <div class="brand">
-        <h1 data-i18n="app.title">Szachy 3-osobowe</h1>
-        <span class="badge" data-i18n="app.badge">Plansza 96-polowa (Yalta)</span>
-        <span id="netPill" class="net-pill offline" title="Status połączenia online">Offline</span>
-        <button type="button" id="installPwaBtn" class="btn btn-xs btn-install-pwa hidden" data-i18n="app.installPwa" data-i18n-title="app.installPwaTitle" title="Zainstaluj aplikację do gry offline">Zainstaluj</button>
+      <div class="topbar-main">
+        <div class="brand">
+          <h1 data-i18n="app.title">Szachy 3-osobowe</h1>
+          <span class="badge" data-i18n="app.badge">Plansza 96-polowa (Yalta)</span>
+          <span id="netPill" class="net-pill offline" title="Status połączenia online">Offline</span>
+          <button type="button" id="installPwaBtn" class="btn btn-xs btn-install-pwa hidden" data-i18n="app.installPwa" data-i18n-title="app.installPwaTitle" title="Zainstaluj aplikację do gry offline">Zainstaluj</button>
+        </div>
+
+        <div class="controls">
+          <label class="select-wrap" data-i18n-title="topbar.variantTitle" title="Wariant zasad (wybór przed startem partii)">
+            <span data-i18n="topbar.variantLabel">Wariant:</span>
+            <select id="variantSelect" class="select-input">
+              <option value="classic" selected data-i18n="variant.classic">Klasyczny</option>
+              <option value="dead-obstacles" data-i18n="variant.dead-obstacles">Martwe przeszkody</option>
+              <option value="sudden-death" data-i18n="variant.sudden-death">Nagła śmierć</option>
+            </select>
+          </label>
+
+          <label class="select-wrap" data-i18n-title="topbar.clockTitle" title="Tempo gry (zegar 3-osobowy)">
+            <span data-i18n="topbar.clockLabel">Zegar:</span>
+            <select id="timeControlSelect" class="select-input">
+              <option value="0|0" data-i18n="topbar.noLimit">Bez limitu</option>
+              <option value="180|2">3 + 2</option>
+              <option value="300|3" selected>5 + 3</option>
+              <option value="600|5">10 + 5</option>
+              <option value="900|10">15 + 10</option>
+            </select>
+          </label>
+          <button type="button" id="customTimeBtn" class="btn btn-sm" data-i18n="topbar.customTime" data-i18n-title="topbar.customTimeTitle" title="Własna kontrola czasu i bonus za eliminację">Własny…</button>
+
+          <button type="button" id="tutorialBtn" class="btn" data-i18n="tutorial.btn">Jak grać?</button>
+          <button type="button" id="zenBtn" class="btn" aria-pressed="false" data-i18n="ui.zen" data-i18n-title="ui.zenTitle" title="Tryb pełnoekranowy Zen — ukryj panele boczne i górny pasek">Zen</button>
+          <button type="button" id="settingsBtn" class="btn settings-open" aria-expanded="true" aria-controls="settingsBar" data-i18n="ui.settings" data-i18n-title="ui.settingsTitle" title="Pokaż lub ukryj pasek ustawień planszy i interfejsu">Ustawienia</button>
+
+          <button type="button" id="pauseBtn" class="btn" data-i18n-title="topbar.pauseTitle" title="Wstrzymaj zegar i ruchy botów">Pauza</button>
+          <button type="button" id="undoBtn" class="btn" disabled data-i18n="topbar.undo">Cofnij</button>
+          <button type="button" id="resetBtn" class="btn btn-primary" data-i18n="topbar.reset">Nowa gra</button>
+        </div>
       </div>
 
-      <div class="controls">
-        <label class="select-wrap" data-i18n-title="topbar.variantTitle" title="Wariant zasad (wybór przed startem partii)">
-          <span data-i18n="topbar.variantLabel">Wariant:</span>
-          <select id="variantSelect" class="select-input">
-            <option value="classic" selected data-i18n="variant.classic">Klasyczny</option>
-            <option value="dead-obstacles" data-i18n="variant.dead-obstacles">Martwe przeszkody</option>
-            <option value="sudden-death" data-i18n="variant.sudden-death">Nagła śmierć</option>
-          </select>
-        </label>
-
-        <label class="select-wrap" data-i18n-title="topbar.clockTitle" title="Tempo gry (zegar 3-osobowy)">
-          <span data-i18n="topbar.clockLabel">Zegar:</span>
-          <select id="timeControlSelect" class="select-input">
-            <option value="0|0" data-i18n="topbar.noLimit">Bez limitu</option>
-            <option value="180|2">3 + 2</option>
-            <option value="300|3" selected>5 + 3</option>
-            <option value="600|5">10 + 5</option>
-            <option value="900|10">15 + 10</option>
-          </select>
-        </label>
-        <button type="button" id="customTimeBtn" class="btn btn-sm" data-i18n="topbar.customTime" data-i18n-title="topbar.customTimeTitle" title="Własna kontrola czasu i bonus za eliminację">Własny…</button>
-
+      <div id="settingsBar" class="topbar-settings" data-open="true" data-mobile-open="false">
         <label class="select-wrap" data-i18n-title="topbar.themeTitle" title="Wybierz motyw kolorystyczny planszy">
           <span data-i18n="topbar.themeLabel">Motyw:</span>
           <select id="themeSelect" class="select-input">
@@ -75,6 +89,16 @@
           <span data-i18n="topbar.autoRotate">Auto-obrót</span>
         </label>
 
+        <label class="toggle" data-i18n-title="ui.checkLinesTitle" title="Pokazuj linię ataku od figury dającej szacha do króla (również przez rozetkę)">
+          <input type="checkbox" id="checkLinesToggle" checked />
+          <span data-i18n="ui.checkLines">Linie szachu</span>
+        </label>
+
+        <label class="toggle" data-i18n-title="ui.confirmMoveTitle" title="Wymagaj zatwierdzenia ruchu przed wysłaniem (wygodne na dotyku)">
+          <input type="checkbox" id="confirmMoveToggle" />
+          <span data-i18n="ui.confirmMove">Potwierdź ruch</span>
+        </label>
+
         <div class="view-buttons" data-i18n-title="topbar.viewTitle" title="Obrót widoku planszy">
           <button type="button" data-rotate="0" class="btn btn-sm active" data-i18n="player.0.name">Białe</button>
           <button type="button" data-rotate="240" class="btn btn-sm" data-i18n="player.1.name">Czarne</button>
@@ -82,14 +106,12 @@
         </div>
 
         <button type="button" id="soundBtn" class="btn" data-i18n-title="topbar.soundTitle" title="Włącz lub wyłącz dźwięki">Dźwięk: Wł</button>
-        <button type="button" id="pauseBtn" class="btn" data-i18n-title="topbar.pauseTitle" title="Wstrzymaj zegar i ruchy botów">Pauza</button>
-        <button type="button" id="undoBtn" class="btn" disabled data-i18n="topbar.undo">Cofnij</button>
-        <button type="button" id="resetBtn" class="btn btn-primary" data-i18n="topbar.reset">Nowa gra</button>
       </div>
     </header>
 
     <main class="workspace">
       <section class="board-stage">
+        <div id="mobileClockBar" class="mobile-clock-bar" aria-label="Kompaktowe zegary graczy" data-i18n-aria-label="ui.mobileClockAria"></div>
         <div id="spectatorBar" class="spectator-bar hidden">
           <span data-i18n="spectator.bar">Tryb obserwatora / powtórki — użyj ← / → / Home / End</span>
           <button type="button" id="exitSpectatorBtn" class="btn btn-xs btn-primary" data-i18n="spectator.exit">Nowa partia</button>
@@ -109,6 +131,7 @@
           </div>
         </div>
         <div id="statusBanner" class="status-banner">Tura: Białe</div>
+        <div id="confirmMoveBar" class="confirm-move-bar hidden" aria-live="polite"></div>
         <div id="premoveBanner" class="premove-banner hidden" aria-live="polite"></div>
         <div id="evalBar" class="eval-bar hidden" aria-label="Ocena pozycji dla 3 graczy" data-i18n-aria-label="eval.aria">
           <div id="evalBarTrack" class="eval-track">
@@ -423,6 +446,27 @@
       <div class="modal-actions">
         <button type="button" id="customTimeApplyBtn" class="btn btn-primary" data-i18n="time.apply">Zastosuj</button>
         <button type="button" id="customTimeCancelBtn" class="btn" data-i18n="time.cancel">Anuluj (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal szybkiego samouczka Yalta 96 -->
+  <div id="tutorialModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tutorialModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="tutorial-head">
+        <h3 id="tutorialModalTitle" data-i18n="tutorial.title">Szybki samouczek — Yalta 96</h3>
+        <span id="tutorialStepBadge" class="muted">Krok 1/3</span>
+      </div>
+      <h4 id="tutorialStepTitle"></h4>
+      <div id="tutorialDiagram" class="tutorial-diagram"></div>
+      <p id="tutorialBody" class="tutorial-body"></p>
+      <div id="tutorialDots" class="tutorial-dots" aria-hidden="true"></div>
+      <div class="modal-actions">
+        <button type="button" id="tutorialPrevBtn" class="btn" data-i18n="tutorial.prev">Wstecz</button>
+        <button type="button" id="tutorialNextBtn" class="btn btn-primary" data-i18n="tutorial.next">Dalej</button>
+        <button type="button" id="tutorialOpenTrainerBtn" class="btn hidden" data-i18n="tutorial.openTrainer">Otwórz Trenera Rozetki</button>
+        <button type="button" id="tutorialFinishBtn" class="btn btn-primary hidden" data-i18n="tutorial.finish">Gotowe</button>
+        <button type="button" id="tutorialCloseBtn" class="btn" data-i18n="import.close">Zamknij (Esc)</button>
       </div>
     </div>
   </div>

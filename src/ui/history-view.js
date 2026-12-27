@@ -1,4 +1,4 @@
-import { formatMoveCount, playerShort } from '../i18n/i18n.js';
+import { formatHistoryNotation, formatMoveCount, playerShort } from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
 
 export function renderMoveHistory(
@@ -16,7 +16,7 @@ export function renderMoveHistory(
     const li = document.createElement('li');
     li.className = `clickable${replayPly !== null && replayPly === ply ? ' active-ply' : ''}`;
     li.dataset.ply = String(ply);
-    li.innerHTML = `<span><span class="tag tag-p${entry.owner}">${ply}. ${playerShort(entry.owner)}</span> ${escapeHtml(entry.notation)}</span>`;
+    li.innerHTML = `<span><span class="tag tag-p${entry.owner}">${ply}. ${playerShort(entry.owner)}</span> ${escapeHtml(formatHistoryNotation(entry.notation))}</span>`;
     li.addEventListener('click', () => onSelectPly?.(ply));
     if (replayPly === ply) activeLi = li;
     moveHistoryEl.appendChild(li);

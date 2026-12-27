@@ -1,4 +1,4 @@
-import { PLAYERS } from '../chess/players.js';
+import { playerName, t } from '../i18n/i18n.js';
 
 export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemMessage }) {
   let votes = [false, false, false];
@@ -35,7 +35,7 @@ export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemM
       clear();
     } else if (hadPending && !moverVoted) {
       clear();
-      onSystemMessage?.(`${PLAYERS[owner].name} wykonali ruch — propozycja remisu wygasła.`);
+      onSystemMessage?.(t('drawVote.expired', { player: playerName(owner) }));
     }
   }
 
@@ -46,7 +46,7 @@ export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemM
     for (const botId of aliveByKind('ai')) {
       if (evaluatePosition(engine, botId) > 150) {
         clear();
-        onSystemMessage?.(`${PLAYERS[botId].name} (Bot AI) odrzucają propozycję remisu.`);
+        onSystemMessage?.(t('drawVote.botDeclined', { player: playerName(botId) }));
         return false;
       }
     }
@@ -68,13 +68,13 @@ export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemM
     if (action === 'decline') {
       if (!hasPending()) return { changed: false, accepted: false };
       clear();
-      onSystemMessage?.(`${PLAYERS[seatId].name} odrzucili propozycję remisu.`);
+      onSystemMessage?.(t('drawVote.declined', { player: playerName(seatId) }));
       return { changed: true, accepted: false };
     }
 
     if (action === 'toggle' && votes[seatId]) {
       votes[seatId] = false;
-      onSystemMessage?.(`${PLAYERS[seatId].name} wycofali głos za remisem.`);
+      onSystemMessage?.(t('drawVote.withdrawn', { player: playerName(seatId) }));
       return { changed: true, accepted: false };
     }
 
@@ -84,8 +84,8 @@ export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemM
       const aliveHumans = aliveByKind('human');
       const count = aliveHumans.filter((i) => votes[i]).length;
       const total = aliveHumans.length;
-      const label = count === 1 ? 'proponują remis' : 'zgadzają się na remis';
-      onSystemMessage?.(`${PLAYERS[seatId].name} ${label} (${count}/${total}).`);
+      const key = count === 1 ? 'drawVote.proposed' : 'drawVote.agreed';
+      onSystemMessage?.(t(key, { player: playerName(seatId), count, total }));
     }
     return { changed: true, accepted };
   }

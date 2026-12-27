@@ -1,4 +1,4 @@
-import { PLAYERS } from '../chess/players.js';
+import { playerName, t } from '../i18n/i18n.js';
 
 function isValidSeat(seatId) {
   return seatId === 0 || seatId === 1 || seatId === 2;
@@ -67,17 +67,17 @@ export function createTakebackVoting({ engine, getSeats, onSystemMessage }) {
     if (action === 'decline') {
       if (!hasPending()) return { changed: false, accepted: false };
       clear();
-      onSystemMessage?.(`${PLAYERS[seatId].name} odrzucili prośbę o cofnięcie ruchu.`);
+      onSystemMessage?.(t('takeback.declined', { player: playerName(seatId) }));
       return { changed: true, accepted: false };
     }
 
     if (action === 'toggle' && hasVoted(seatId)) {
       if (requester === seatId) {
         clear();
-        onSystemMessage?.(`${PLAYERS[seatId].name} wycofali prośbę o cofnięcie ruchu.`);
+        onSystemMessage?.(t('takeback.withdrawn', { player: playerName(seatId) }));
       } else {
         setVote(seatId, false);
-        onSystemMessage?.(`${PLAYERS[seatId].name} wycofali zgodę na cofnięcie ruchu.`);
+        onSystemMessage?.(t('takeback.revoked', { player: playerName(seatId) }));
       }
       return { changed: true, accepted: false };
     }
@@ -94,8 +94,8 @@ export function createTakebackVoting({ engine, getSeats, onSystemMessage }) {
     }
 
     const count = humans.filter((i) => hasVoted(i)).length;
-    const label = count === 1 ? 'proszą o cofnięcie ruchu' : 'zgadzają się na cofnięcie ruchu';
-    onSystemMessage?.(`${PLAYERS[seatId].name} ${label} (${count}/${humans.length}).`);
+    const key = count === 1 ? 'takeback.requested' : 'takeback.agreed';
+    onSystemMessage?.(t(key, { player: playerName(seatId), count, total: humans.length }));
     return { changed: true, accepted: false };
   }
 

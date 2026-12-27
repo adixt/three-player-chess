@@ -1,4 +1,4 @@
-import { isSquareAttackedBy } from './attacks.js';
+import { findKing, isSquareAttackedBy } from './attacks.js';
 import { sqId } from './squares.js';
 
 export const ROSETTE_DARK_SQUARES = [sqId(0, 3, 3), sqId(1, 3, 3), sqId(2, 3, 3)];
@@ -78,4 +78,69 @@ export function getBoardAttackMap(board, graph, eliminated) {
     }
   }
   return map;
+}
+
+export function getCheckLines(board, graph, eliminated) {
+  if (!board || !graph || !eliminated) return [];
+  const lines = [];
+  const seen = new Set();
+  const push = (kingOwner, kingSq, attacker, from, type, path) => {
+    const key = `${kingOwner}:${attacker}:${from}:${path.join(',')}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    lines.push({ kingOwner, kingSq, attacker, from, type, path });
+  };
+
+  for (let kingOwner = 0; kingOwner < 3; kingOwner++) {
+    if (eliminated[kingOwner]) continue;
+    const kingSq = findKing(board, kingOwner);
+    if (kingSq < 0) continue;
+
+    for (let attacker = 0; attacker < 3; attacker++) {
+      if (attacker === kingOwner || eliminated[attacker]) continue;
+
+      for (const from of graph.pawnAttackedBy[attacker][kingSq]) {
+        const p = board[from];
+        if (p && p.owner === attacker && p.type === 'P') {
+          push(kingOwner, kingSq, attacker, from, 'P', [from, kingSq]);
+        }
+      }
+      for (const from of graph.knightMoves[kingSq]) {
+        const p = board[from];
+        if (p && p.owner === attacker && p.type === 'N') {
+          push(kingOwner, kingSq, attacker, from, 'N', [from, kingSq]);
+        }
+      }
+      for (const ray of graph.orthoRays[kingSq]) {
+        const between = [];
+        for (const from of ray) {
+          const p = board[from];
+          if (!p) {
+            between.push(from);
+            continue;
+          }
+          if (p.owner === attacker && (p.type === 'R' || p.type === 'Q')) {
+            push(kingOwner, kingSq, attacker, from, p.type, [from, ...between.slice().reverse(), kingSq]);
+          }
+          break;
+        }
+      }
+      for (const ray of graph.diagRays[kingSq]) {
+        const between = [];
+        for (const from of ray) {
+          const p = board[from];
+          if (!p) {
+            between.push(from);
+            continue;
+          }
+          if (p.owner === attacker && (p.type === 'B' || p.type === 'Q')) {
+            push(kingOwner, kingSq, attacker, from, p.type, [from, ...between.slice().reverse(), kingSq]);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return lines;
 }

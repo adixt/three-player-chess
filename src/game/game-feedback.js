@@ -1,4 +1,5 @@
 import { PLAYERS } from '../chess/players.js';
+import { t } from '../i18n/i18n.js';
 
 export const DRAW_MESSAGES = {
   stalemate: 'Remis przez pat w końcówce 1 na 1.',
@@ -7,6 +8,15 @@ export const DRAW_MESSAGES = {
   repetition: 'Remis przez trzykrotne powtórzenie pozycji.',
   agreement: 'Partia zakończona remisem za porozumieniem graczy.',
 };
+
+export function drawSystemMessage(reason) {
+  if (reason === 'stalemate') return t('drawMsg.stalemate');
+  if (reason === 'insufficient') return t('drawMsg.insufficient');
+  if (reason === 'fifty-move') return t('drawMsg.fifty-move');
+  if (reason === 'repetition') return t('drawMsg.repetition');
+  if (reason === 'agreement') return t('drawMsg.agreement');
+  return t('drawMsg.generic');
+}
 
 export function toneForMove(engine, move, events) {
   if (events.includes('draw')) return 'draw';
@@ -23,10 +33,10 @@ export function toneForElimination(events) {
 
 export function eliminationSystemMessage(engine, events) {
   if (events.includes('draw')) {
-    return DRAW_MESSAGES[engine.drawReason] || 'Partia zakończona remisem.';
+    return drawSystemMessage(engine.drawReason);
   }
-  if (events.includes('mate')) return 'Odkryty szach-mat po eliminacji!';
-  if (events.includes('check')) return 'Odkryty szach po eliminacji!';
+  if (events.includes('mate')) return t('sys.discoveredMate');
+  if (events.includes('check')) return t('sys.discoveredCheck');
   return null;
 }
 
