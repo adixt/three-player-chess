@@ -21,17 +21,13 @@ export function createBoardGraphics(svg, viewButtons) {
     rotatorGroup.appendChild(
       createSvgEl('polygon', {
         points: polyPoints(geo.frameHex),
-        fill: '#4e3422',
-        stroke: '#8a623f',
-        'stroke-width': 3,
+        class: 'board-frame-hex',
       })
     );
     rotatorGroup.appendChild(
       createSvgEl('polygon', {
         points: polyPoints(geo.outerHex),
-        fill: '#2e1d12',
-        stroke: '#2a180d',
-        'stroke-width': 3,
+        class: 'board-outer-hex',
       })
     );
 
@@ -125,7 +121,15 @@ export function createBoardGraphics(svg, viewButtons) {
     );
   }
 
-  function renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets) {
+  function renderOverlaysAndHints(
+    engine,
+    selectedSq,
+    legalMovesForSelected,
+    dragState,
+    premoves,
+    premoveTargets,
+    focusedSq = null
+  ) {
     overlayGroup.innerHTML = '';
     hintsGroup.innerHTML = '';
 
@@ -157,27 +161,41 @@ export function createBoardGraphics(svg, viewButtons) {
       }
     }
 
-    if (selectedSq === null) return;
-    addOverlay(selectedSq, premoveTargets.length > 0 && legalMovesForSelected.length === 0 ? 'overlay-premove' : 'overlay-selected');
+    if (selectedSq !== null) {
+      addOverlay(selectedSq, premoveTargets.length > 0 && legalMovesForSelected.length === 0 ? 'overlay-premove' : 'overlay-selected');
 
-    for (const mv of legalMovesForSelected) {
-      if (dragState?.active && dragState.hoverSq === mv.to) {
-        addOverlay(mv.to, 'overlay-drag-target');
+      for (const mv of legalMovesForSelected) {
+        if (dragState?.active && dragState.hoverSq === mv.to) {
+          addOverlay(mv.to, 'overlay-drag-target');
+        }
+        const { x, y } = geo.squares[mv.to].center;
+        hintsGroup.appendChild(
+          mv.isCapture
+            ? createSvgEl('circle', { cx: x, cy: y, r: 13.5, class: 'capture-ring' })
+            : createSvgEl('circle', { cx: x, cy: y, r: 5.5, class: 'move-dot' })
+        );
       }
-      const { x, y } = geo.squares[mv.to].center;
-      hintsGroup.appendChild(
-        mv.isCapture
-          ? createSvgEl('circle', { cx: x, cy: y, r: 13.5, class: 'capture-ring' })
-          : createSvgEl('circle', { cx: x, cy: y, r: 5.5, class: 'move-dot' })
-      );
+
+      for (const pm of premoveTargets) {
+        if (dragState?.active && dragState.hoverSq === pm.to) {
+          addOverlay(pm.to, 'overlay-premove');
+        }
+        const { x, y } = geo.squares[pm.to].center;
+        hintsGroup.appendChild(createSvgEl('circle', { cx: x, cy: y, r: 5, class: 'premove-dot' }));
+      }
     }
 
-    for (const pm of premoveTargets) {
-      if (dragState?.active && dragState.hoverSq === pm.to) {
-        addOverlay(pm.to, 'overlay-premove');
-      }
-      const { x, y } = geo.squares[pm.to].center;
-      hintsGroup.appendChild(createSvgEl('circle', { cx: x, cy: y, r: 5, class: 'premove-dot' }));
+    if (typeof focusedSq === 'number' && focusedSq >= 0 && focusedSq < 96) {
+      overlayGroup.appendChild(
+        createSvgEl('polygon', {
+          points: polyPoints(geo.squares[focusedSq].poly),
+          class: 'square-overlay overlay-kb-focus',
+          'data-kb-focus': String(focusedSq),
+        })
+      );
+      svg.dataset.focusedSq = String(focusedSq);
+    } else {
+      delete svg.dataset.focusedSq;
     }
   }
 
@@ -235,9 +253,9 @@ export function createBoardGraphics(svg, viewButtons) {
   function render({
     engine, graph, selectedSq, legalMovesForSelected, dragState, annotations, arrowDrag,
     showRosette = false, showAttackers = false, inspectedSq = null, engineHint = null,
-    premoves = [], premoveTargets = [], skipAnimation = false, ply = 0,
+    premoves = [], premoveTargets = [], skipAnimation = false, ply = 0, focusedSq = null,
   }) {
-    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets);
+    renderOverlaysAndHints(engine, selectedSq, legalMovesForSelected, dragState, premoves, premoveTargets, focusedSq);
     helperGroup.innerHTML = '';
     renderRosetteGuides(helperGroup, geo.squares, showRosette);
     renderAttackOverlay(helperGroup, geo.squares, engine, graph || engine.graph, showAttackers, inspectedSq);
@@ -272,5 +290,15 @@ export function createBoardGraphics(svg, viewButtons) {
     button.addEventListener('click', () => applyRotation(Number(button.dataset.rotate)));
   });
 
-  return { render, renderAnnotations, rotate: applyRotation, hitTest, beginGhost, moveGhost, endGhost };
+  return {
+    render,
+    renderAnnotations,
+    rotate: applyRotation,
+    hitTest,
+    beginGhost,
+    moveGhost,
+    endGhost,
+    getSquares: () => geo.squares,
+    getRotation: () => boardRotation,
+  };
 }

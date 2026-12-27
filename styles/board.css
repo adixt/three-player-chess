@@ -142,20 +142,20 @@
 }
 
 .sector-seam {
-  stroke: #3c2414;
+  stroke: var(--seam-color, #3c2414);
   stroke-width: 2.2;
   pointer-events: none;
 }
 
 .center-rosette {
   fill: var(--accent);
-  stroke: #3c2414;
+  stroke: var(--seam-color, #3c2414);
   stroke-width: 1.5;
   pointer-events: none;
 }
 
 .coord-label {
-  fill: #e8cfa6;
+  fill: var(--coord-color, #e8cfa6);
   font-size: 11px;
   font-weight: 700;
   text-anchor: middle;

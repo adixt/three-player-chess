@@ -3,6 +3,7 @@ import {
   formatTimeControlValue,
   parseTimeControl,
 } from '../game/chess-clock.js';
+import { t } from '../i18n/i18n.js';
 
 export function syncTimeControlSelect(selectEl, value) {
   if (!selectEl) return;
@@ -52,7 +53,7 @@ export function createTimeControlDialog({
   function updatePreview() {
     if (!previewEl) return;
     const value = buildValueFromInputs();
-    previewEl.textContent = `Podgląd: ${formatTimeControlLabel(value)}`;
+    previewEl.textContent = t('time.preview', { label: formatTimeControlLabel(value) });
   }
 
   function populate(currentValue) {

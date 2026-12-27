@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <polygon points="256,24 468,146 468,366 256,488 44,366 44,146" fill="#4e3422" stroke="#d4a359" stroke-width="26" stroke-linejoin="round"/>
+  <polygon points="256,64 432,166 432,346 256,448 80,346 80,166" fill="#211f1c" stroke="#8a623f" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="256,64 432,166 256,256 80,166" fill="#edd6b0" opacity="0.22"/>
+  <polygon points="432,166 432,346 256,256" fill="#c23632" opacity="0.45"/>
+  <polygon points="80,166 80,346 256,256" fill="#2c2d30" opacity="0.8"/>
+  <circle cx="256" cy="256" r="24" fill="#d4a359" stroke="#211f1c" stroke-width="8"/>
+  <text x="256" y="330" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="220" fill="#f6f3eb" stroke="#161512" stroke-width="8" paint-order="stroke">♔</text>
+</svg>

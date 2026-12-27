@@ -1,10 +1,11 @@
 import { generatePremoveTargets } from '../game/premove.js';
 import { createBoardGraphics } from './board-graphics.js';
+import { findDirectionalNeighbor, pickInitialFocusSquare } from './board-keyboard.js';
 
 export function createBoardView({
   svg, viewButtons, engine, getDisplayState = () => engine, getInteractiveEngine = () => engine, canMove,
   canPremove = () => false, getPremoves = () => [], onMove, onPremove = () => {}, onCancelPremove = () => {},
-  isPromotionOpen, onInspectSquare,
+  isPromotionOpen, onInspectSquare, onFocusSquare,
 }) {
   const graphics = createBoardGraphics(svg, viewButtons);
   let selectedSq = null;
@@ -21,6 +22,8 @@ export function createBoardView({
   let inspectedSq = null;
   let engineHint = null;
   let skipNextAnimation = false;
+  let focusedSq = null;
+  let pointerDownActive = false;
 
   function renderBoard() {
     const display = getDisplayState();
@@ -46,6 +49,17 @@ export function createBoardView({
       premoveTargets: premoveTargetsForSelected,
       skipAnimation,
       ply,
+      focusedSq,
+    });
+  }
+
+  function notifyFocus(sq) {
+    if (sq === null || sq === undefined) return;
+    onFocusSquare?.(sq, {
+      displayState: getDisplayState(),
+      selectedSq,
+      legalMoves: legalMovesForSelected,
+      premoveTargets: premoveTargetsForSelected,
     });
   }
 
@@ -70,6 +84,8 @@ export function createBoardView({
   svg.addEventListener('contextmenu', (e) => e.preventDefault());
 
   svg.addEventListener('pointerdown', (e) => {
+    pointerDownActive = true;
+    focusedSq = null;
     if (isPromotionOpen()) return;
     const { square: sq } = graphics.hitTest(e);
 
@@ -280,8 +296,136 @@ export function createBoardView({
     }
   }
 
-  svg.addEventListener('pointerup', finishPointer);
-  svg.addEventListener('pointercancel', finishPointer);
+  function finishPointerWithFlag(e) {
+    pointerDownActive = false;
+    finishPointer(e);
+  }
+
+  svg.addEventListener('pointerup', finishPointerWithFlag);
+  svg.addEventListener('pointercancel', finishPointerWithFlag);
+
+  function activateSquareFromKeyboard(sq) {
+    if (sq === null || sq === undefined || isPromotionOpen()) return;
+    if (selectedSq !== null) {
+      if (selectedMode === 'move') {
+        const chosen = legalMovesForSelected.find((m) => m.to === sq);
+        if (chosen) {
+          onMove(chosen);
+          return;
+        }
+      } else if (selectedMode === 'premove') {
+        const chosen = premoveTargetsForSelected.find((m) => m.to === sq);
+        if (chosen) {
+          clearSelection();
+          onPremove(chosen);
+          notifyFocus(sq);
+          return;
+        }
+      }
+      if (selectedSq === sq) {
+        clearSelection();
+        renderBoard();
+        notifyFocus(sq);
+        return;
+      }
+    }
+
+    const activeEngine = getInteractiveEngine();
+    const piece = activeEngine.board[sq];
+    if (piece && canMove(piece.owner)) {
+      selectedSq = sq;
+      selectedMode = 'move';
+      legalMovesForSelected = activeEngine.getLegalMoves(sq);
+      premoveTargetsForSelected = [];
+      if (showAttackers) {
+        inspectedSq = sq;
+        onInspectSquare?.(sq);
+      }
+      renderBoard();
+      notifyFocus(sq);
+    } else if (piece && canPremove(piece.owner)) {
+      selectedSq = sq;
+      selectedMode = 'premove';
+      legalMovesForSelected = [];
+      premoveTargetsForSelected = generatePremoveTargets(activeEngine, sq);
+      if (showAttackers) {
+        inspectedSq = sq;
+        onInspectSquare?.(sq);
+      }
+      renderBoard();
+      notifyFocus(sq);
+    } else {
+      const hadPremove = getPremoves().length > 0;
+      clearSelection();
+      if (showAttackers) {
+        inspectedSq = sq;
+        onInspectSquare?.(sq);
+      }
+      if (hadPremove) onCancelPremove();
+      else renderBoard();
+      notifyFocus(sq);
+    }
+  }
+
+  svg.addEventListener('focus', () => {
+    if (pointerDownActive) return;
+    if (focusedSq === null) {
+      focusedSq = pickInitialFocusSquare(getInteractiveEngine(), selectedSq, canMove);
+      if (showAttackers) {
+        inspectedSq = focusedSq;
+        onInspectSquare?.(focusedSq);
+      }
+      renderBoard();
+      notifyFocus(focusedSq);
+    }
+  });
+
+  svg.addEventListener('blur', () => {
+    pointerDownActive = false;
+    if (focusedSq !== null) {
+      focusedSq = null;
+      renderBoard();
+    }
+  });
+
+  svg.addEventListener('keydown', (e) => {
+    if (isPromotionOpen() || e.key === 'Tab') return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (focusedSq === null) {
+        focusedSq = pickInitialFocusSquare(getInteractiveEngine(), selectedSq, canMove);
+      } else {
+        focusedSq = findDirectionalNeighbor(graphics.getSquares(), focusedSq, e.key, graphics.getRotation());
+      }
+      if (showAttackers) {
+        inspectedSq = focusedSq;
+        onInspectSquare?.(focusedSq);
+      }
+      renderBoard();
+      notifyFocus(focusedSq);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (focusedSq === null) {
+        focusedSq = pickInitialFocusSquare(getInteractiveEngine(), selectedSq, canMove);
+        renderBoard();
+      }
+      activateSquareFromKeyboard(focusedSq);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (selectedSq !== null) {
+        clearSelection();
+        renderBoard();
+        if (focusedSq !== null) notifyFocus(focusedSq);
+      } else if (getPremoves().length > 0) {
+        onCancelPremove();
+      }
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      focusedSq = pickInitialFocusSquare(getInteractiveEngine(), null, canMove);
+      renderBoard();
+      notifyFocus(focusedSq);
+    }
+  });
 
   function clearSelection() {
     selectedSq = null;

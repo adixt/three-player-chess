@@ -1,7 +1,5 @@
-import { PLAYERS } from '../chess/players.js';
-import { VARIANT_LABELS } from '../chess/variants.js';
+import { drawLabel, formatMoveCount, playerName, playerShort, t, variantLabel } from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
-import { DRAW_LABELS } from './status-banner.js';
 import { createSvgEl } from './svg-utils.js';
 
 const CHART_W = 320;
@@ -22,9 +20,9 @@ function yForShare(share) {
 }
 
 function outcomeText(engine) {
-  if (engine.winner !== null) return `Zwycięstwo: ${PLAYERS[engine.winner].name}`;
-  if (engine.drawReason !== null) return `Remis (${DRAW_LABELS[engine.drawReason] || engine.drawReason})`;
-  return 'Partia w toku';
+  if (engine.winner !== null) return t('eval.winOutcome', { player: playerName(engine.winner) });
+  if (engine.drawReason !== null) return t('eval.drawOutcome', { reason: drawLabel(engine.drawReason) });
+  return t('eval.inProgress');
 }
 
 export function createEvalChart({ container, svg, summaryEl, onSelectPly }) {
@@ -98,7 +96,9 @@ export function createEvalChart({ container, svg, summaryEl, onSelectPly }) {
           'data-chart-ply': String(ply),
         });
         hit.appendChild(Object.assign(createSvgEl('title'), {
-          textContent: ply === 0 ? 'Pozycja startowa' : `Ruch ${ply}/${totalPlies}`,
+          textContent: ply === 0
+            ? t('status.replayStart')
+            : t('status.replayPly', { ply, total: totalPlies }),
         }));
         hit.addEventListener('click', () => onSelectPly?.(ply));
         svg.appendChild(hit);
@@ -106,24 +106,24 @@ export function createEvalChart({ container, svg, summaryEl, onSelectPly }) {
     }
 
     const moves = engine?.history?.length ?? totalPlies;
-    const variantLabel = VARIANT_LABELS[engine?.variant || 'classic'] || 'Klasyczny';
+    const varLabel = variantLabel(engine?.variant || 'classic');
     const tp = summary?.turningPoint;
     const turningHtml = tp
-      ? `<button type="button" class="btn btn-xs chart-jump-btn" data-jump-ply="${tp.ply}">Przełom: ruch ${tp.ply}${tp.notation ? ` (${escapeHtml(tp.notation)})` : ''}</button>`
+      ? `<button type="button" class="btn btn-xs chart-jump-btn" data-jump-ply="${tp.ply}">${t('eval.turningPoint', { ply: tp.ply })}${tp.notation ? ` (${escapeHtml(tp.notation)})` : ''}</button>`
       : '';
     const replayFromStartHtml = engine?.isGameOver && curPly === moves && moves > 0
-      ? '<button type="button" class="btn btn-xs" data-jump-ply="0">Od początku</button>'
+      ? `<button type="button" class="btn btn-xs" data-jump-ply="0">${t('eval.fromStart')}</button>`
       : '';
 
     summaryEl.innerHTML = `
       <div class="summary-meta">
-        <span><strong>${escapeHtml(outcomeText(engine))}</strong> • ${moves} ruchów</span>
-        <span class="muted">${escapeHtml(variantLabel)}</span>
+        <span><strong>${escapeHtml(outcomeText(engine))}</strong> • ${escapeHtml(formatMoveCount(moves))}</span>
+        <span class="muted">${escapeHtml(varLabel)}</span>
       </div>
       <div class="summary-legend">
-        <span class="legend-item p0">B</span>
-        <span class="legend-item p1">Cz</span>
-        <span class="legend-item p2">C</span>
+        <span class="legend-item p0">${playerShort(0)}</span>
+        <span class="legend-item p1">${playerShort(1)}</span>
+        <span class="legend-item p2">${playerShort(2)}</span>
         ${turningHtml}
         ${replayFromStartHtml}
       </div>

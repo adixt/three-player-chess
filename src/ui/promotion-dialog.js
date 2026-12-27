@@ -1,3 +1,4 @@
+import { pieceName } from '../i18n/i18n.js';
 import { PIECE_SVG } from './piece-icons.js';
 
 export function createPromotionDialog({ modal: promoModal, choices: promoChoices, cancelButton: promoCancelBtn, onConfirm }) {
@@ -10,7 +11,7 @@ export function createPromotionDialog({ modal: promoModal, choices: promoChoices
     armedPromoType = null;
     promoChoices.innerHTML = '';
 
-    const labels = { Q: 'Hetman', R: 'Wieża', B: 'Goniec', N: 'Skoczek' };
+    let firstBtn = null;
     for (const type of ['Q', 'R', 'B', 'N']) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -19,7 +20,7 @@ export function createPromotionDialog({ modal: promoModal, choices: promoChoices
         <svg viewBox="-20 -20 40 40" width="46" height="46">
           <g class="piece-p${owner}">${PIECE_SVG[type]}</g>
         </svg>
-        <span>${labels[type]}</span>
+        <span>${pieceName(type)}</span>
       `;
 
       // Wymagaj świadomego pointerdown -> pointerup PO otwarciu okna
@@ -44,12 +45,14 @@ export function createPromotionDialog({ modal: promoModal, choices: promoChoices
         }
       });
 
+      if (!firstBtn) firstBtn = btn;
       promoChoices.appendChild(btn);
     }
 
     promoModal.classList.remove('hidden');
     requestAnimationFrame(() => {
       promoReadyAt = performance.now() + 220;
+      firstBtn?.focus?.();
     });
   }
 

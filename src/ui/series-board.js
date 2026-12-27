@@ -1,3 +1,4 @@
+import { formatSeriesGameCount, t } from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
 
 function formatPoints(pts) {
@@ -25,8 +26,8 @@ export function renderSeriesBoard(container, series, { isHost, spectatorMode, on
             <span class="series-name">${escapeHtml(slot.name)}</span>
           </span>
           <span class="series-stats">
-            <span class="series-wdl">${slot.wins}W / ${slot.draws}R / ${slot.losses}P</span>
-            <strong class="series-pts">${formatPoints(slot.points)} pkt</strong>
+            <span class="series-wdl">${t('series.wdl', { w: slot.wins, d: slot.draws, l: slot.losses })}</span>
+            <strong class="series-pts">${t('players.points', { count: formatPoints(slot.points) })}</strong>
           </span>
         </li>
       `;
@@ -34,12 +35,12 @@ export function renderSeriesBoard(container, series, { isHost, spectatorMode, on
     .join('');
 
   const resetBtnHtml = isHost && !spectatorMode
-    ? '<button type="button" id="resetSeriesBtn" class="btn btn-xs">Zeruj</button>'
+    ? `<button type="button" id="resetSeriesBtn" class="btn btn-xs">${t('series.reset')}</button>`
     : '';
 
   container.innerHTML = `
     <div class="series-head">
-      <span>Bilans serii (${series.rounds} ${series.rounds === 1 ? 'partia' : 'partii'})</span>
+      <span>${t('series.title', { count: formatSeriesGameCount(series.rounds) })}</span>
       ${resetBtnHtml}
     </div>
     <ul class="series-list">${rows}</ul>

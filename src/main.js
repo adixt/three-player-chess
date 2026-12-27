@@ -2,16 +2,17 @@ import { createAnalyzer } from './ai/analyzer.js';
 import { getSquareAttackers } from './chess/board-helpers.js';
 import { Chess3Engine } from './chess/engine.js';
 import { buildMoveGraph } from './chess/move-graph.js';
-import { PLAYERS } from './chess/players.js';
 import { fromId, yaltaLabel } from './chess/squares.js';
 import { createGameArchive } from './game/archive.js';
 import { createGameController } from './game/controller.js';
 import { createPreferencesStorage } from './game/preferences.js';
 import { createPuzzleProgressStorage, createPuzzleSession } from './game/puzzles.js';
 import { createGameStorage } from './game/storage.js';
+import { applyDomTranslations, initLocale, pieceName, playerName, setLocale, t } from './i18n/i18n.js';
 import { createGameConnection, HOST_ROOM_SESSION_KEY } from './online/game-connection.js';
 import { normalizeRoomCode } from './online/room.js';
 import { connectTrystero } from './online/trystero.js';
+import { createA11yAnnouncer } from './ui/a11y-announcer.js';
 import { renderArchiveList } from './ui/archive-view.js';
 import { createBoardView } from './ui/board-view.js';
 import { createChatPanel } from './ui/chat-panel.js';
@@ -24,8 +25,10 @@ import { createMobileTabs } from './ui/mobile-tabs.js';
 import { createNotationDialog } from './ui/notation-dialog.js';
 import { createPromotionDialog } from './ui/promotion-dialog.js';
 import { createPuzzleTrainer } from './ui/puzzle-trainer.js';
+import { registerPwa } from './ui/pwa.js';
 import { createResumeDialog } from './ui/resume-dialog.js';
 import { createRoomPanel } from './ui/room-panel.js';
+import { createThemeManager } from './ui/themes.js';
 import { createTimeControlDialog, syncTimeControlSelect } from './ui/time-control-dialog.js';
 
 const byId = (id) => document.getElementById(id);
@@ -58,6 +61,13 @@ function stripRoomParam() {
   }
 }
 
+const activeLocale = initLocale();
+const themeManager = createThemeManager();
+const announcer = createA11yAnnouncer({
+  politeEl: byId('a11yLivePolite'),
+  assertiveEl: byId('a11yLiveAssertive'),
+});
+
 const graph = buildMoveGraph();
 const preferences = createPreferencesStorage();
 const prefs = preferences.load();
@@ -66,11 +76,33 @@ const controls = elements(
   'aiLevelSlider', 'aiStrategySelect', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn'
 );
 const relaySelect = byId('relaySelect');
+const themeSelect = byId('themeSelect');
+const contrastBtn = byId('contrastBtn');
+const langSelect = byId('langSelect');
+
+function syncSoundButton(enabled) {
+  controls.soundBtn.textContent = enabled ? t('topbar.soundOn') : t('topbar.soundOff');
+}
+
+function syncContrastButton() {
+  if (!contrastBtn) return;
+  const high = themeManager.getState().highContrast;
+  contrastBtn.textContent = high ? t('topbar.contrastOn') : t('topbar.contrastOff');
+  contrastBtn.setAttribute('aria-pressed', String(high));
+  contrastBtn.classList.toggle('btn-contrast-active', high);
+}
+
+applyDomTranslations(document);
+if (langSelect) langSelect.value = activeLocale;
+if (themeSelect) themeSelect.value = themeManager.getState().theme;
+syncContrastButton();
 
 controls.autoRotateToggle.checked = prefs.autoRotate;
 if (relaySelect) relaySelect.value = prefs.relay;
 controls.variantSelect.value = prefs.variant;
-controls.soundBtn.textContent = `Dźwięk: ${prefs.soundEnabled ? 'Wł' : 'Wył'}`;
+syncSoundButton(prefs.soundEnabled);
+
+registerPwa({ installBtn: byId('installPwaBtn') });
 
 const engine = new Chess3Engine(graph, { variant: prefs.variant });
 const sounds = createGameSounds(prefs.soundEnabled);
@@ -85,6 +117,7 @@ let lastGameKey = '';
 let lastPosAnalysis = null;
 let lastGameAnalysis = null;
 let lastChartPly = 0;
+let lastInspectedSq = null;
 
 function updateEngineHintArrow() {
   const showArrow = showEngineHint && lastPosAnalysis?.bestMove && (game.isReplaying() || game.isSpectator() || engine.isGameOver);
@@ -187,9 +220,10 @@ const promotion = createPromotionDialog({
 });
 const helperInfo = byId('boardHelperInfo');
 function formatAttackersInfo(sq) {
+  lastInspectedSq = sq;
   if (!helperInfo) return;
   if (sq === null || sq === undefined) {
-    helperInfo.textContent = 'Najedź lub stuknij pole, aby sprawdzić atakujących.';
+    helperInfo.textContent = t('board.helperEmpty');
     return;
   }
   const { p, f, r } = fromId(sq);
@@ -197,11 +231,11 @@ function formatAttackersInfo(sq) {
   const state = puzzleSession.isActive() ? puzzleSession.getEngine() : game.getDisplayState();
   const attackers = getSquareAttackers(state.board, engine.graph, state.eliminated, sq);
   if (!attackers.length) {
-    helperInfo.textContent = `${label} — brak ataków`;
+    helperInfo.textContent = t('board.helperNoAttacks', { label });
     return;
   }
-  const desc = attackers.map((a) => `${PLAYERS[a.owner].name} (${a.type})`).join(', ');
-  helperInfo.textContent = `${label} — atakują: ${desc}`;
+  const list = attackers.map((a) => `${playerName(a.owner)} (${pieceName(a.type)})`).join(', ');
+  helperInfo.textContent = t('board.helperAttackers', { label, list });
 }
 
 const board = createBoardView({
@@ -222,6 +256,7 @@ const board = createBoardView({
   },
   isPromotionOpen: () => promotion.isOpen() || notationDialog.isOpen() || resumeDialog.isOpen() || timeControlDialog.isOpen(),
   onInspectSquare: formatAttackersInfo,
+  onFocusSquare: (sq, ctx) => announcer.announceSquare(sq, ctx.displayState, ctx),
 });
 const roomPanel = createRoomPanel({
   ...elements('nickInput', 'roomCodeInput', 'relaySelect', 'createRoomBtn', 'joinRoomBtn', 'copyLinkBtn', 'showQrBtn', 'leaveRoomBtn'),
@@ -283,14 +318,14 @@ function renderArchive() {
         try {
           game.openArchivedGame(entry);
         } catch (error) {
-          chat.system(`Nie udało się otworzyć partii z archiwum: ${error.message}`);
+          chat.system(t('chat.archiveError', { message: error.message }));
         }
       },
       onExportPgn(entry) {
         copyText(
           entry.pgn,
-          'Skopiowano zapis PGN3 partii z archiwum.',
-          'Schowek niedostępny — skopiuj zapis PGN3 ręcznie.'
+          t('chat.archivePgnCopied'),
+          t('chat.archivePgnManual')
         );
       },
       onDelete(id) {
@@ -320,15 +355,18 @@ const game = createGameController({
         canToggleReadyLobby: state.engine.history.length === 0 && !state.engine.isGameOver && !state.spectatorMode,
       });
       puzzleTrainer.syncOpenButton({ online: room.online });
-      syncAnalysis(state);
+      if (!puzzleSession.isActive()) {
+        syncAnalysis(state);
+        announcer.announceGameState(state);
+      }
     },
     updateClock: gamePanel.updateClock,
     isAutoRotateEnabled: () => controls.autoRotateToggle.checked,
     playTone: sounds.play,
     onSystemMessage: chat.system,
     onArchiveChange: renderArchive,
-    onTimeout: (owner) => chat.system(`${PLAYERS[owner].name} przekroczyli czas i odpadają z gry!`),
-    onResign: (owner) => chat.system(`${PLAYERS[owner].name} poddali partię i odpadają z gry.`),
+    onTimeout: (owner) => chat.system(t('chat.timeout', { player: playerName(owner) })),
+    onResign: (owner) => chat.system(t('chat.resign', { player: playerName(owner) })),
     onExitSpectator() {
       try {
         const url = new URL(window.location.href);
@@ -447,10 +485,43 @@ function copyNotation(kind) {
   const label = kind === 'fen3' ? 'FEN3' : 'PGN3';
   copyText(
     text,
-    `Skopiowano zapis ${label} do schowka.`,
-    `Schowek niedostępny — skopiuj zapis ${label} ręcznie.`
+    t('chat.notationCopied', { label }),
+    t('chat.notationManual', { label })
   );
 }
+
+function rerenderLocaleDependentUi() {
+  applyDomTranslations(document);
+  syncSoundButton(sounds.isEnabled());
+  syncContrastButton();
+  evalBar.syncToggle(showEngineHint);
+  game.render();
+  renderArchive();
+  puzzleTrainer.render();
+  puzzleTrainer.syncOpenButton({ online: online.status().online });
+  if (lastPosAnalysis) evalBar.render(lastPosAnalysis, { showHint: showEngineHint });
+  if (lastGameAnalysis) {
+    evalChart.render({
+      points: lastGameAnalysis.points,
+      summary: lastGameAnalysis.summary,
+      curPly: lastChartPly,
+      engine,
+    });
+  }
+  formatAttackersInfo(lastInspectedSq);
+}
+
+themeSelect?.addEventListener('change', () => {
+  themeManager.setTheme(themeSelect.value);
+});
+contrastBtn?.addEventListener('click', () => {
+  themeManager.toggleHighContrast();
+  syncContrastButton();
+});
+langSelect?.addEventListener('change', () => {
+  setLocale(langSelect.value);
+  rerenderLocaleDependentUi();
+});
 
 controls.timeControlSelect.addEventListener('change', () => game.changeTimeControl(controls.timeControlSelect.value));
 controls.customTimeBtn?.addEventListener('click', () => timeControlDialog.open(game.timeControl));
@@ -470,7 +541,7 @@ relaySelect?.addEventListener('change', () => {
 controls.soundBtn.addEventListener('click', () => {
   const enabled = sounds.toggle();
   preferences.save({ soundEnabled: enabled });
-  controls.soundBtn.textContent = `Dźwięk: ${enabled ? 'Wł' : 'Wył'}`;
+  syncSoundButton(enabled);
 });
 controls.pauseBtn.addEventListener('click', game.togglePause);
 controls.undoBtn.addEventListener('click', () => online.requestTakeback('toggle'));
@@ -492,8 +563,8 @@ byId('shareReplayBtn').addEventListener('click', () => {
   const url = game.buildShareReplayUrl(window.location.href);
   copyText(
     url,
-    'Skopiowano link do powtórki do schowka.',
-    'Schowek niedostępny — skopiuj link do powtórki ręcznie.'
+    t('chat.replayCopied'),
+    t('chat.replayManual')
   );
 });
 
@@ -550,13 +621,13 @@ const hostSessionRoom = normalizeRoomCode(readSessionKey(HOST_ROOM_SESSION_KEY))
 board.rotate(0);
 game.render();
 renderArchive();
-chat.system('Witaj w Szachach 3-osobowych! Możesz grać z Botami AI lub utworzyć pokój P2P.');
+chat.system(t('chat.welcome'));
 
 if (replayParam) {
   try {
     game.loadReplayLink(replayParam);
   } catch (error) {
-    chat.system(`Nie udało się otworzyć powtórki: ${error.message}`);
+    chat.system(t('chat.replayError', { message: error.message }));
     game.maybeTriggerBot();
   }
 } else if (hasSavedProgress(initialSaved)) {

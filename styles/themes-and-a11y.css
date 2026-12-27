@@ -1,0 +1,213 @@
+/* Domyślne zmienne motywu planszy (Drewno) oraz dostępności */
+:root {
+  --board-frame: #4e3422;
+  --board-frame-stroke: #8a623f;
+  --board-outer: #2e1d12;
+  --board-outer-stroke: #2a180d;
+  --seam-color: #3c2414;
+  --coord-color: #e8cfa6;
+  --kb-focus-color: #ffe033;
+}
+
+.board-frame-hex {
+  fill: var(--board-frame);
+  stroke: var(--board-frame-stroke);
+  stroke-width: 3;
+}
+
+.board-outer-hex {
+  fill: var(--board-outer);
+  stroke: var(--board-outer-stroke);
+  stroke-width: 3;
+}
+
+/* Motyw: Szmaragd */
+[data-board-theme="emerald"] {
+  --sq-light: #eeeed2;
+  --sq-dark: #5f8c4d;
+  --board-frame: #243b2a;
+  --board-frame-stroke: #4e7a56;
+  --board-outer: #16241a;
+  --board-outer-stroke: #111c14;
+  --seam-color: #1c3120;
+  --coord-color: #d9edd4;
+  --accent: #7ec87e;
+}
+
+/* Motyw: Ocean */
+[data-board-theme="ocean"] {
+  --sq-light: #e2ecf5;
+  --sq-dark: #4f7da6;
+  --board-frame: #1b3145;
+  --board-frame-stroke: #4b7499;
+  --board-outer: #10202e;
+  --board-outer-stroke: #0b1620;
+  --seam-color: #14283b;
+  --coord-color: #cfe6fa;
+  --accent: #69b4f5;
+}
+
+/* Motyw: Noc */
+[data-board-theme="midnight"] {
+  --sq-light: #c8cdd6;
+  --sq-dark: #4a5163;
+  --board-frame: #1f222d;
+  --board-frame-stroke: #565f7a;
+  --board-outer: #12141c;
+  --board-outer-stroke: #0c0d14;
+  --seam-color: #202433;
+  --coord-color: #d3d9e6;
+  --accent: #a89cff;
+}
+
+/* Tryb wysokiego kontrastu (przyjazny dla daltonistów, paleta Okabe-Ito) */
+[data-contrast="high"] {
+  --bg: #050608;
+  --panel: #101319;
+  --panel-dark: #090b0f;
+  --panel-border: #8a94a6;
+  --text: #ffffff;
+  --muted: #d6dbe3;
+  --accent: #ffd400;
+  --danger: #ff6b4a;
+  --success: #00d27a;
+  --sq-light: #f0f2f5;
+  --sq-dark: #6b7688;
+  --board-frame: #161b24;
+  --board-frame-stroke: #ffd400;
+  --board-outer: #0b0e14;
+  --board-outer-stroke: #ffffff;
+  --seam-color: #050608;
+  --coord-color: #ffe866;
+  --sq-selected: rgba(255, 212, 0, 0.85);
+  --sq-last: rgba(0, 158, 224, 0.48);
+  --sq-check: rgba(230, 97, 0, 0.88);
+  --sq-drag-target: rgba(0, 210, 122, 0.65);
+  --p0-color: #ffffff;
+  --p1-color: #101828;
+  --p2-color: #e66100;
+  --kb-focus-color: #00f5ff;
+}
+
+[data-contrast="high"] body {
+  background: var(--bg);
+}
+
+[data-contrast="high"] .square-poly {
+  stroke: #11151d;
+  stroke-width: 1.3;
+}
+
+[data-contrast="high"] .piece-shape {
+  stroke-width: 2.1;
+}
+
+[data-contrast="high"] .piece-p0 .piece-shape {
+  fill: #ffffff;
+  stroke: #000000;
+}
+
+[data-contrast="high"] .piece-p1 .piece-shape {
+  fill: #101828;
+  stroke: #7dd3fc;
+}
+
+[data-contrast="high"] .piece-p2 .piece-shape {
+  fill: #e66100;
+  stroke: #fffbeb;
+}
+
+[data-contrast="high"] .swatch.p0 {
+  border-color: #000000;
+}
+
+[data-contrast="high"] .swatch.p1 {
+  border-color: #7dd3fc;
+}
+
+[data-contrast="high"] .swatch.p2 {
+  border-color: #fffbeb;
+  border-radius: 3px;
+}
+
+[data-contrast="high"] .eval-seg-p0 { background: #ffffff; }
+[data-contrast="high"] .eval-seg-p1 { background: #38bdf8; }
+[data-contrast="high"] .eval-seg-p2 { background: #e66100; }
+
+[data-contrast="high"] .eval-line-p0 { stroke: #ffffff; }
+[data-contrast="high"] .eval-line-p1 { stroke: #7dd3fc; stroke-dasharray: 6 3; }
+[data-contrast="high"] .eval-line-p2 { stroke: #ff9e4a; stroke-dasharray: 2 3; }
+
+[data-contrast="high"] .attacker-source-ring.attacker-p1 { stroke: #7dd3fc; }
+[data-contrast="high"] .attacker-source-ring.attacker-p2 { stroke: #ff9e4a; }
+
+[data-contrast="high"] .btn.active,
+[data-contrast="high"] .btn-contrast-active {
+  background: var(--accent);
+  color: #050608;
+  border-color: #ffffff;
+}
+
+.btn-contrast-active {
+  background: rgba(212, 163, 89, 0.28);
+  border-color: var(--accent);
+  color: #fff3d1;
+}
+
+/* Dostępność WCAG: skip-link, sr-only, focus-visible, kursor klawiatury */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 200;
+  background: var(--accent);
+  color: #14120f;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+  border: 2px solid #ffffff;
+}
+
+.skip-link:focus {
+  top: 12px;
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#boardSvg:focus-visible {
+  outline: 3px solid var(--kb-focus-color);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+.overlay-kb-focus {
+  fill: none;
+  stroke: var(--kb-focus-color);
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.btn-install-pwa {
+  border-color: rgba(92, 184, 92, 0.65);
+  background: rgba(92, 184, 92, 0.2);
+  color: #c8f5c8;
+}

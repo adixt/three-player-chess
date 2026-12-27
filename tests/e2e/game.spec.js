@@ -795,3 +795,107 @@ test('Rosette Trainer loads puzzles, shows hints, validates moves, persists prog
   await page.reload();
   await expect(page.locator('#trainerProgressBadge')).toHaveText('1/6');
 });
+
+test('i18n auto-detects English browser locale, switches PL/EN live, persists and localizes Rosette Trainer', async ({ browser }) => {
+  const enContext = await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' });
+  const page = await enContext.newPage();
+  await page.goto('./');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#langSelect')).toHaveValue('en');
+  await expect(page.locator('#resetBtn')).toHaveText('New game');
+  await expect(page.locator('#statusBanner')).toContainText('Turn: White');
+
+  // Rosette Trainer renders English copy
+  await page.locator('#openTrainerBtn').click();
+  await expect(page.locator('#trainerBar')).toBeVisible();
+  await expect(page.locator('#trainerPrompt')).toContainText('White to move');
+  await page.locator('#exitTrainerBtn').click();
+
+  // Switching to Polish updates UI immediately and persists across reload
+  await page.locator('#langSelect').selectOption('pl');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+  await expect(page.locator('#resetBtn')).toHaveText('Nowa gra');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Białe');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+  await expect(page.locator('#langSelect')).toHaveValue('pl');
+  await expect(page.locator('#resetBtn')).toHaveText('Nowa gra');
+  await enContext.close();
+});
+
+test('board themes, high-contrast mode persist and full keyboard play works with aria-live announcements', async ({ page }) => {
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+
+  // Theme and high-contrast persistence
+  await page.locator('#themeSelect').selectOption('emerald');
+  await expect(page.locator('html')).toHaveAttribute('data-board-theme', 'emerald');
+  await page.locator('#contrastBtn').click();
+  await expect(page.locator('html')).toHaveAttribute('data-contrast', 'high');
+  await expect(page.locator('#contrastBtn')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-board-theme', 'emerald');
+  await expect(page.locator('html')).toHaveAttribute('data-contrast', 'high');
+  await expect(page.locator('#themeSelect')).toHaveValue('emerald');
+  await expect(page.locator('#contrastBtn')).toHaveAttribute('aria-pressed', 'true');
+
+  // Play e2-e4 purely via keyboard on #boardSvg (starts focused on White King e1 = sq 4)
+  await useHumanSeats(page);
+  await page.locator('#autoRotateToggle').uncheck();
+  const boardSvg = page.locator('#boardSvg');
+  await boardSvg.focus();
+  await expect(boardSvg).toHaveAttribute('data-focused-sq', '4');
+  await expect(page.locator('#a11yLivePolite')).toContainText('e1');
+
+  await page.keyboard.press('ArrowUp');
+  await expect(boardSvg).toHaveAttribute('data-focused-sq', '12'); // e2
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.overlay-selected')).toHaveCount(1);
+  await expect(page.locator('.move-dot')).toHaveCount(2);
+
+  await page.keyboard.press('ArrowUp'); // e3 (20)
+  await page.keyboard.press('ArrowUp'); // e4 (28)
+  await expect(boardSvg).toHaveAttribute('data-focused-sq', '28');
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('#moveHistory li')).toHaveText('1. B e2-e4');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czarne');
+  await expect(page.locator('#a11yLivePolite')).toContainText('e2-e4');
+});
+
+test('PWA manifest and icons load, Service Worker caches app shell, and offline play with AI works', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const manifestRes = await page.request.get('./manifest.webmanifest');
+  expect(manifestRes.ok()).toBe(true);
+  const manifest = await manifestRes.json();
+  expect(manifest.display).toBe('standalone');
+  for (const icon of manifest.icons) {
+    const res = await page.request.get(icon.src);
+    expect(res.ok(), `Icon ${icon.src} should return 200`).toBe(true);
+  }
+
+  // Wait for Service Worker registration & activation controlling this page
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+      });
+    }
+  });
+
+  // Go offline, reload from cache, and play a move against AI
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.square-poly')).toHaveCount(96);
+  await page.locator('[data-toggle-kind="2"]').click();
+  await page.locator('#aiLevelSlider').fill('1');
+  await clickSquare(page, 12);
+  await clickSquare(page, 20);
+  await expect(page.locator('#moveCount')).toHaveText('2 ruchów');
+  await expect(page.locator('#statusBanner')).toContainText('Tura: Czerwone');
+  await context.setOffline(false);
+});
+
