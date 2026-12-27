@@ -25,7 +25,15 @@ function pwaPrecachePlugin() {
     writeBundle(options) {
       const outDir = options.dir ? path.resolve(options.dir) : path.resolve('dist');
       const swPath = path.join(outDir, 'sw.js');
-      if (!fs.existsSync(swPath)) return;
+      const templatePath = path.resolve('public', 'sw.js');
+
+      let template;
+      try {
+        template = fs.readFileSync(templatePath, 'utf8');
+      } catch (err) {
+        if (err?.code === 'ENOENT') return;
+        throw err;
+      }
 
       const assets = Array.from(new Set(['./', ...listDistAssets(outDir)])).sort();
       const hash = crypto
@@ -34,7 +42,6 @@ function pwaPrecachePlugin() {
         .digest('hex')
         .slice(0, 10);
 
-      const template = fs.readFileSync(swPath, 'utf8');
       const next = template
         .replace(/\/\*__CACHE_SUFFIX__\*\/dev/, hash)
         .replace(/\/\*__PRECACHE_ASSETS__\*\/\s*\[[\s\S]*?\];/, `${JSON.stringify(assets, null, 2)};`);
