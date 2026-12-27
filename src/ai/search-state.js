@@ -204,6 +204,7 @@ export function makeSearchMove(engine, mv, promoType = 'Q', posHash = 0n, { forc
   let hadMateOrStalemate = false;
   let recordedKey = null;
   let recordedPrevCount = 0;
+  let frozenSkipped = 0;
 
   const finishIfSingleSurvivor = () => {
     const remaining = alivePlayers(engine.eliminated);
@@ -213,6 +214,16 @@ export function makeSearchMove(engine, mv, promoType = 'Q', posHash = 0n, { forc
     }
     return remaining.length === 0;
   };
+
+  if (
+    engine.variant === 'capture-king'
+    && captured?.type === 'K'
+    && captured.owner !== owner
+    && captured.owner < 3
+  ) {
+    hadMateOrStalemate = true;
+    eliminateForSearch(captured.owner);
+  }
 
   const handleNoLegalMoves = (alive) => {
     if (engine.isInCheck(engine.turn)) {
@@ -230,6 +241,14 @@ export function makeSearchMove(engine, mv, promoType = 'Q', posHash = 0n, { forc
       engine.drawReason = 'stalemate';
       hadMateOrStalemate = true;
       return 'ended';
+    }
+    if (engine.freezeStalemate) {
+      frozenSkipped++;
+      if (frozenSkipped >= alive.length) {
+        engine.drawReason = 'stalemate';
+        return 'ended';
+      }
+      return 'continue';
     }
     hadMateOrStalemate = true;
     eliminateForSearch(engine.turn);
@@ -251,33 +270,35 @@ export function makeSearchMove(engine, mv, promoType = 'Q', posHash = 0n, { forc
   };
 
   // Odpowiednik advanceTurn z pełnym inkrementalnym hashem
-  for (let tries = 0; tries < 3; tries++) {
-    const nextTurn = nextAlivePlayer(engine.eliminated, engine.turn);
-    setTurn(nextTurn);
-    updateEp(nextTurn, null);
-    if (finishIfSingleSurvivor()) break;
+  if (!finishIfSingleSurvivor()) {
+    for (let tries = 0; tries < 3; tries++) {
+      const nextTurn = nextAlivePlayer(engine.eliminated, engine.turn);
+      setTurn(nextTurn);
+      updateEp(nextTurn, null);
+      if (finishIfSingleSurvivor()) break;
 
-    const alive = alivePlayers(engine.eliminated);
-    if (!engine.hasAnyLegalMove(engine.turn)) {
-      if (handleNoLegalMoves(alive) === 'ended') break;
-      continue;
+      const alive = alivePlayers(engine.eliminated);
+      if (!engine.hasAnyLegalMove(engine.turn)) {
+        if (handleNoLegalMoves(alive) === 'ended') break;
+        continue;
+      }
+
+      if (hadMateOrStalemate) {
+        const outcome = resolveDiscoveredMates(alive);
+        if (outcome === 'ended') break;
+        if (outcome === 'eliminated') continue;
+      }
+
+      const key = engine.positionKey();
+      const prevCount = engine.positionCounts[key] || 0;
+      const nextCount = prevCount + 1;
+      recordedKey = key;
+      recordedPrevCount = prevCount;
+      engine.positionCounts[key] = nextCount;
+      const dummyEvents = [];
+      engine.checkAutomaticDraws(dummyEvents, nextCount);
+      break;
     }
-
-    if (hadMateOrStalemate) {
-      const outcome = resolveDiscoveredMates(alive);
-      if (outcome === 'ended') break;
-      if (outcome === 'eliminated') continue;
-    }
-
-    const key = engine.positionKey();
-    const prevCount = engine.positionCounts[key] || 0;
-    const nextCount = prevCount + 1;
-    recordedKey = key;
-    recordedPrevCount = prevCount;
-    engine.positionCounts[key] = nextCount;
-    const dummyEvents = [];
-    engine.checkAutomaticDraws(dummyEvents, nextCount);
-    break;
   }
 
   // Opcjonalne wymuszenie kolejki dla Best-Reply Search (MIN -> MAX)

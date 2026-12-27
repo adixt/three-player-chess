@@ -27,21 +27,25 @@ function formatMoveNotation(mv, movingType, fromLabel, toLabel, promoType, event
       : 'O-O-O'
     : `${pieceCode}${fromLabel}${mv.isCapture ? 'x' : '-'}${toLabel}`;
   if (mv.isPromo) notation += `=${promoType}`;
-  if (events.includes('mate')) notation += '#';
+  if (events.includes('mate') || events.includes('king-capture')) notation += '#';
   else if (drawReason !== null) notation += ' ½';
   else if (inCheck) notation += '+';
   return notation;
 }
 
 export class Chess3Engine {
-  constructor(graph, { variant = 'classic' } = {}) {
+  constructor(graph, { variant = 'classic', freezeStalemate = false } = {}) {
     this.graph = graph;
     this.variant = isValidVariant(variant) ? variant : 'classic';
-    this.reset(this.variant);
+    this.freezeStalemate = Boolean(freezeStalemate);
+    this.reset(this.variant, { freezeStalemate: this.freezeStalemate });
   }
 
-  reset(variant = this.variant) {
+  reset(variant = this.variant, opts = {}) {
     this.variant = isValidVariant(variant) ? variant : 'classic';
+    if (opts && typeof opts.freezeStalemate === 'boolean') {
+      this.freezeStalemate = opts.freezeStalemate;
+    }
     this.board = new Array(96).fill(null);
     const backRank = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
     for (let p = 0; p < 3; p++) {
@@ -52,6 +56,8 @@ export class Chess3Engine {
     }
     this.turn = 0;
     this.eliminated = [false, false, false];
+    this.frozen = [false, false, false];
+    this.eliminationLog = [];
     this.winner = null;
     this.drawReason = null;
     this.castling = [
@@ -153,6 +159,7 @@ export class Chess3Engine {
     const piece = this.board[from];
     if (!piece || piece.owner !== this.turn || this.isGameOver) return [];
     const pseudo = this.generatePseudoMoves(from);
+    if (this.variant === 'capture-king') return pseudo;
     const legal = [];
     const board = this.board;
     const owner = piece.owner;
@@ -239,7 +246,7 @@ export class Chess3Engine {
       }
     }
 
-    if (captured && captured.owner !== owner && captured.owner < 3 && captured.type !== 'K') {
+    if (captured && captured.owner !== owner && captured.owner < 3) {
       this.captured[owner].push({ type: captured.type, fromOwner: captured.owner });
     }
 
@@ -266,22 +273,27 @@ export class Chess3Engine {
     }
   }
 
-  eliminatePlayer(playerId) {
+  eliminatePlayer(playerId, { by = null, reason = 'mate' } = {}) {
     if (playerId !== 0 && playerId !== 1 && playerId !== 2) return;
     if (this.eliminated[playerId]) return;
     if (playerId === 0) {
       this.eliminated[0] = true;
+      this.frozen[0] = false;
       this.epTargets[0] = null;
       this.castling[0] = { K: false, Q: false };
     } else if (playerId === 1) {
       this.eliminated[1] = true;
+      this.frozen[1] = false;
       this.epTargets[1] = null;
       this.castling[1] = { K: false, Q: false };
     } else {
       this.eliminated[2] = true;
+      this.frozen[2] = false;
       this.epTargets[2] = null;
       this.castling[2] = { K: false, Q: false };
     }
+    const attacker = (by === 0 || by === 1 || by === 2) && by !== playerId ? by : null;
+    this.eliminationLog.push({ victim: playerId, by: attacker, reason });
     const turnToObstacle = this.variant === 'dead-obstacles';
     for (let i = 0; i < 96; i++) {
       const p = this.board[i];
@@ -320,16 +332,32 @@ export class Chess3Engine {
 
     const moving = this.board[mv.from];
     const owner = moving.owner;
+    const capturedBefore = mv.isEp ? this.board[mv.epPawnSq] : this.board[mv.to];
     const fFrom = fromId(mv.from);
     const fTo = fromId(mv.to);
     const fromLabel = yaltaLabel(fFrom.p, fFrom.f, fFrom.r);
     const toLabel = yaltaLabel(fTo.p, fTo.f, fTo.r);
 
+    this.frozen[owner] = false;
     this.applyRawMove(mv, promoType);
     this.lastMove = { from: mv.from, to: mv.to, owner };
 
     const events = [];
-    this.advanceTurn(events);
+    if (
+      this.variant === 'capture-king'
+      && capturedBefore?.type === 'K'
+      && capturedBefore.owner !== owner
+      && capturedBefore.owner < 3
+    ) {
+      this.eliminatePlayer(capturedBefore.owner, { by: owner, reason: 'king-capture' });
+      events.push('king-capture');
+    }
+    const remaining = this.alivePlayers();
+    if (remaining.length === 1) {
+      this.winner = remaining[0];
+    } else {
+      this.advanceTurn(events);
+    }
     const inCheck = !this.isGameOver && this.isInCheck(this.turn);
     const notation = formatMoveNotation(mv, moving.type, fromLabel, toLabel, promoType, events, this.drawReason, inCheck);
 
@@ -342,7 +370,7 @@ export class Chess3Engine {
     if (this.eliminated[playerId] || this.isGameOver) return [];
     this.syncTimelineStart();
     this.snapshots.push(this.cloneState(extraMeta));
-    this.eliminatePlayer(playerId);
+    this.eliminatePlayer(playerId, { by: null, reason: eventName });
     const events = [eventName];
     this.resolveAfterElimination(playerId, events);
 

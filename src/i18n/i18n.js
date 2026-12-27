@@ -111,6 +111,7 @@ export function drawLabel(reason) {
 export function variantLabel(variant) {
   if (variant === 'dead-obstacles') return t('variant.dead-obstacles');
   if (variant === 'sudden-death') return t('variant.sudden-death');
+  if (variant === 'capture-king') return t('variant.capture-king');
   return t('variant.classic');
 }
 

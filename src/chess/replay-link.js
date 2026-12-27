@@ -39,6 +39,7 @@ export function encodeReplayParam(engine, meta = {}) {
     p: players,
     m: engine.history.map(moveTokenFromHistory),
   };
+  if (engine.freezeStalemate) payload.fs = 1;
   if (engine.initialFen) payload.f = engine.initialFen;
   return toBase64Url(JSON.stringify(payload));
 }
@@ -60,6 +61,7 @@ export function decodeReplayParam(param, graph) {
     : PLAYERS.map((p) => p.name);
 
   const lines = [`[RuleVariant "${variant}"]`];
+  if (payload.fs === 1) lines.push('[FreezeStalemate "1"]');
   if (payload.f) lines.push(`[FEN3 "${payload.f}"]`);
   const movesLine = payload.m.map((tok, i) => `${i + 1}. ${tok}`).join(' ');
   const pgn = `${lines.join('\n')}\n\n${movesLine || '*'}`;

@@ -15,10 +15,15 @@ export function renderSeriesBoard(container, series, { isHost, spectatorMode, on
   }
 
   container.classList.remove('hidden');
+  const mode = series.scoringMode || 'classic';
   const rows = series.slots
     .map((slot, slotIdx) => {
       const seatIdx = series.seatToSlot.indexOf(slotIdx);
       const swatchIdx = seatIdx >= 0 ? seatIdx : slotIdx;
+      const bountyCount = Math.max(0, Number(slot.bounties) || 0);
+      const bountyHtml = mode === 'bounty' || bountyCount > 0
+        ? `<span class="series-bounty" title="${escapeHtml(t('series.mode.bounty'))}">${t('series.bounties', { count: bountyCount })}</span>`
+        : '';
       return `
         <li class="series-row" data-series-slot="${slotIdx}">
           <span class="series-player">
@@ -27,6 +32,7 @@ export function renderSeriesBoard(container, series, { isHost, spectatorMode, on
           </span>
           <span class="series-stats">
             <span class="series-wdl">${t('series.wdl', { w: slot.wins, d: slot.draws, l: slot.losses })}</span>
+            ${bountyHtml}
             <strong class="series-pts">${t('players.points', { count: formatPoints(slot.points) })}</strong>
           </span>
         </li>
@@ -40,7 +46,10 @@ export function renderSeriesBoard(container, series, { isHost, spectatorMode, on
 
   container.innerHTML = `
     <div class="series-head">
-      <span>${t('series.title', { count: formatSeriesGameCount(series.rounds) })}</span>
+      <span class="series-head-title">
+        <span>${t('series.title', { count: formatSeriesGameCount(series.rounds) })}</span>
+        <span class="series-mode-badge" data-series-mode="${escapeHtml(mode)}">${escapeHtml(t(`series.mode.${mode}`))}</span>
+      </span>
       ${resetBtnHtml}
     </div>
     <ul class="series-list">${rows}</ul>

@@ -49,7 +49,7 @@ function formatMaterialDiff(id, view, mats) {
   return '';
 }
 
-function resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking, seat, readyLobby) {
+function resolveStateLabel(id, view, isActive, inCheck, isFrozen, replayPly, aiThinking, seat, readyLobby) {
   if (view.winner === id) return t('players.stateWon');
   if (view.eliminated[id]) return t('players.stateElim');
   if (view.drawReason !== null) return t('players.stateDraw');
@@ -58,6 +58,7 @@ function resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking, s
     if (seat.kind === 'open') return t('players.stateOpen');
     return readyLobby.ready?.[id] ? t('players.stateReady') : t('players.stateWaitingReady');
   }
+  if (isFrozen) return t('players.stateFrozen');
   if (inCheck) return t('players.stateCheck');
   if (isActive && replayPly === null && aiThinking) return t('players.stateThinking');
   if (isActive) return t('players.stateMove');
@@ -76,10 +77,11 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
     const id = pl.id;
     const seat = seats[id];
     const isElim = view.eliminated[id];
+    const isFrozen = !isElim && Boolean(view.frozen?.[id]);
     const isActive = !view.isGameOver && view.turn === id;
     const inCheck = !isElim && view.isInCheck(id);
     const card = document.createElement('div');
-    card.className = `player-card${isActive ? ' active' : ''}${isElim ? ' eliminated' : ''}`;
+    card.className = `player-card${isActive ? ' active' : ''}${isElim ? ' eliminated' : ''}${isFrozen ? ' frozen' : ''}`;
 
     const displayNick = seat.kind === 'ai'
       ? t('ai.botShort', { level: aiLevel })
@@ -106,7 +108,7 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
         </div>
       </div>
       <div class="player-mid">
-        <span class="player-state${inCheck ? ' check' : ''}">${resolveStateLabel(id, view, isActive, inCheck, replayPly, aiThinking, seat, readyLobby)}</span>
+        <span class="player-state${inCheck ? ' check' : ''}${isFrozen ? ' frozen' : ''}">${resolveStateLabel(id, view, isActive, inCheck, isFrozen, replayPly, aiThinking, seat, readyLobby)}</span>
         <div class="seat-controls">${formatSeatControls(id, seat, room, isHost)}</div>
       </div>
       <div class="player-material">

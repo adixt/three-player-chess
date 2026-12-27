@@ -6,10 +6,17 @@ function cloneCaptured(captured) {
   return (captured || [[], [], []]).map((list) => list.map((item) => ({ ...item })));
 }
 
+function cloneEliminationLog(log) {
+  return Array.isArray(log) ? log.map((e) => ({ ...e })) : [];
+}
+
 function cloneFrame(frame) {
   return {
     ...frame,
     eliminated: [...frame.eliminated],
+    frozen: Array.isArray(frame.frozen) ? [...frame.frozen] : [false, false, false],
+    freezeStalemate: Boolean(frame.freezeStalemate),
+    eliminationLog: cloneEliminationLog(frame.eliminationLog),
     checks: [...frame.checks],
     castling: Array.isArray(frame.castling)
       ? frame.castling.map((c) => ({ K: !!c.K, Q: !!c.Q }))
@@ -27,6 +34,9 @@ export function captureReplayFrame(engine) {
     b: encodeBoard(engine.board),
     turn: engine.turn,
     eliminated: [...engine.eliminated],
+    frozen: Array.isArray(engine.frozen) ? [...engine.frozen] : [false, false, false],
+    freezeStalemate: Boolean(engine.freezeStalemate),
+    eliminationLog: cloneEliminationLog(engine.eliminationLog),
     winner: engine.winner,
     drawReason: engine.drawReason,
     variant: engine.variant || 'classic',
@@ -44,6 +54,9 @@ export function createReplayView(frame) {
     board,
     turn: frame.turn,
     eliminated: [...frame.eliminated],
+    frozen: Array.isArray(frame.frozen) ? [...frame.frozen] : [false, false, false],
+    freezeStalemate: Boolean(frame.freezeStalemate),
+    eliminationLog: cloneEliminationLog(frame.eliminationLog),
     winner: frame.winner,
     drawReason: frame.drawReason,
     variant: frame.variant || 'classic',
@@ -62,6 +75,9 @@ export function createSnapshot(engine, extraMeta = null) {
     board: engine.board.map((c) => (c ? { type: c.type, owner: c.owner } : null)),
     turn: engine.turn,
     eliminated: [...engine.eliminated],
+    frozen: Array.isArray(engine.frozen) ? [...engine.frozen] : [false, false, false],
+    freezeStalemate: Boolean(engine.freezeStalemate),
+    eliminationLog: cloneEliminationLog(engine.eliminationLog),
     winner: engine.winner,
     drawReason: engine.drawReason,
     variant: engine.variant || 'classic',
@@ -80,6 +96,9 @@ export function applySnapshot(engine, snap) {
   engine.board = snap.board.map((c) => (c ? { type: c.type, owner: c.owner } : null));
   engine.turn = snap.turn;
   engine.eliminated = [...snap.eliminated];
+  engine.frozen = Array.isArray(snap.frozen) ? [...snap.frozen] : [false, false, false];
+  engine.freezeStalemate = Boolean(snap.freezeStalemate);
+  engine.eliminationLog = cloneEliminationLog(snap.eliminationLog);
   engine.winner = snap.winner;
   engine.drawReason = snap.drawReason ?? null;
   engine.variant = isValidVariant(snap.variant) ? snap.variant : 'classic';
@@ -102,6 +121,9 @@ export function serializeEngineState(engine) {
     board: engine.board.map((c) => (c ? { type: c.type, owner: c.owner } : null)),
     turn: engine.turn,
     eliminated: [...engine.eliminated],
+    frozen: Array.isArray(engine.frozen) ? [...engine.frozen] : [false, false, false],
+    freezeStalemate: Boolean(engine.freezeStalemate),
+    eliminationLog: cloneEliminationLog(engine.eliminationLog),
     winner: engine.winner,
     drawReason: engine.drawReason,
     variant: engine.variant || 'classic',
@@ -133,6 +155,15 @@ export function deserializeEngineState(engine, data) {
   });
   engine.turn = normalizePlayerIndex(data.turn);
   engine.eliminated = [0, 1, 2].map((i) => !!data.eliminated?.[i]);
+  engine.frozen = [0, 1, 2].map((i) => !!data.frozen?.[i]);
+  engine.freezeStalemate = Boolean(data.freezeStalemate);
+  engine.eliminationLog = cloneEliminationLog(data.eliminationLog).filter(
+    (e) => e && (e.victim === 0 || e.victim === 1 || e.victim === 2)
+  ).map((e) => ({
+    victim: e.victim,
+    by: e.by === 0 || e.by === 1 || e.by === 2 ? e.by : null,
+    reason: typeof e.reason === 'string' ? e.reason : 'mate',
+  }));
   engine.winner = data.winner === 0 || data.winner === 1 || data.winner === 2 ? data.winner : null;
   engine.drawReason = data.drawReason ?? null;
   engine.variant = isValidVariant(data.variant) ? data.variant : 'classic';

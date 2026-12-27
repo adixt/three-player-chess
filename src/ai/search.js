@@ -15,7 +15,7 @@ import {
 export { AI_STRATEGIES, evaluateFor, isValidAIStrategy, VALID_AI_STRATEGIES };
 
 function orderMoves(engine, moves, ttBestMove = null) {
-  const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 10 };
+  const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
   return moves
     .map((mv) => {
       let s = 0;

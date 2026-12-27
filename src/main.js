@@ -80,7 +80,7 @@ const graph = buildMoveGraph();
 const preferences = createPreferencesStorage();
 const prefs = preferences.load();
 const controls = elements(
-  'autoRotateToggle', 'timeControlSelect', 'customTimeBtn', 'variantSelect',
+  'autoRotateToggle', 'timeControlSelect', 'customTimeBtn', 'variantSelect', 'freezeStalemateToggle', 'seriesScoringSelect',
   'aiLevelSlider', 'aiStrategySelect', 'soundBtn', 'pauseBtn', 'undoBtn', 'resetBtn'
 );
 const relaySelect = byId('relaySelect');
@@ -510,11 +510,17 @@ const game = createGameController({
         // Ignoruj ograniczenia przeglądarki
       }
     },
-    syncControls(level, timeControl, variant, strategy) {
+    syncControls(level, timeControl, variant, strategy, freezeStalemate, seriesScoringMode) {
       controls.aiLevelSlider.value = String(level);
       syncTimeControlSelect(controls.timeControlSelect, timeControl);
       if (variant) controls.variantSelect.value = variant;
       if (strategy && controls.aiStrategySelect) controls.aiStrategySelect.value = strategy;
+      if (typeof freezeStalemate === 'boolean' && controls.freezeStalemateToggle) {
+        controls.freezeStalemateToggle.checked = freezeStalemate;
+      }
+      if (seriesScoringMode && controls.seriesScoringSelect) {
+        controls.seriesScoringSelect.value = seriesScoringMode;
+      }
     },
   },
   network: {
@@ -714,6 +720,12 @@ controls.variantSelect.addEventListener('change', () => {
   const variant = controls.variantSelect.value;
   preferences.save({ variant });
   game.changeVariant(variant);
+});
+controls.freezeStalemateToggle?.addEventListener('change', () => {
+  game.changeFreezeStalemate(controls.freezeStalemateToggle.checked);
+});
+controls.seriesScoringSelect?.addEventListener('change', () => {
+  game.changeSeriesScoringMode(controls.seriesScoringSelect.value);
 });
 controls.aiLevelSlider.addEventListener('input', () => game.changeAILevel(Number(controls.aiLevelSlider.value)));
 controls.aiStrategySelect?.addEventListener('change', () => game.changeAIStrategy(controls.aiStrategySelect.value));

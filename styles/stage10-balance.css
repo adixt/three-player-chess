@@ -1,0 +1,53 @@
+.series-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.series-mode-row .select-input {
+  max-width: 190px;
+  font-size: 0.78rem;
+  padding: 4px 8px;
+}
+
+.series-head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.series-mode-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(217, 164, 65, 0.14);
+  border: 1px solid rgba(217, 164, 65, 0.35);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+.series-bounty {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f4b740;
+  background: rgba(244, 183, 64, 0.14);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.player-card.frozen {
+  border-color: rgba(96, 182, 232, 0.6);
+  background: linear-gradient(135deg, rgba(42, 82, 112, 0.25), var(--surface-2));
+}
+
+.player-state.frozen {
+  color: #7cd4ff;
+  font-weight: 700;
+}

@@ -8,7 +8,7 @@ export function fiftyMoveLimit(eliminated) {
   return 50 * alivePlayers(eliminated).length;
 }
 
-export function computePositionKey({ board, turn, eliminated, castling, epTargets, graph, variant = 'classic' }) {
+export function computePositionKey({ board, turn, eliminated, castling, epTargets, graph, variant = 'classic', freezeStalemate = false }) {
   let boardKey = '';
   for (let i = 0; i < 96; i++) {
     const piece = board[i];
@@ -33,7 +33,7 @@ export function computePositionKey({ board, turn, eliminated, castling, epTarget
     }
     if (canCapture) epParts.push(`${p}:${ep.sq}`);
   }
-  return `${boardKey}|${turn}|${elimKey}|${castleKey}|${epParts.join(',')}|${variant}`;
+  return `${boardKey}|${turn}|${elimKey}|${castleKey}|${epParts.join(',')}|${variant}${freezeStalemate ? '|fs' : ''}`;
 }
 
 export function isInsufficientMaterial(board, eliminated) {

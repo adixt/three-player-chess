@@ -21,7 +21,7 @@ import { createPremoveQueue } from './premove.js';
 import { createReadyLobby } from './ready-lobby.js';
 import { createReplayState } from './replay-state.js';
 import { botSeat, humanSeat, localSeats, rotateSeats } from './seats.js';
-import { createSeriesTracker } from './series.js';
+import { createSeriesTracker, isValidSeriesScoringMode } from './series.js';
 import { createTakebackVoting } from './takeback-voting.js';
 
 export function createGameController({
@@ -72,6 +72,7 @@ export function createGameController({
         winner: engine.winner,
         drawReason: engine.drawReason,
         eliminated: engine.eliminated,
+        eliminationLog: engine.eliminationLog,
         seats,
         aiLevel,
       });
@@ -147,6 +148,8 @@ export function createGameController({
       engine, displayState: replay.getDisplayState(), replayPly: replay.getPly(),
       seats, paused, aiLevel, aiStrategy, aiThinking: bot.isThinking(),
       spectatorMode, variant: engine.variant,
+      freezeStalemate: engine.freezeStalemate,
+      seriesScoringMode: series.getScoringMode(),
       timeControl, elimBonusSec: clock.elimBonusSec,
       series: series.snapshot(),
       drawVotes: drawVoting.snapshot(),
@@ -279,12 +282,21 @@ export function createGameController({
     }
 
     clearBoardAndReplay();
-    drawVoting.onMovePlayed(owner, events.includes('mate') || events.includes('stalemate') || engine.isGameOver);
+    drawVoting.onMovePlayed(
+      owner,
+      events.includes('mate') || events.includes('stalemate') || events.includes('king-capture') || engine.isGameOver
+    );
     takebackVoting.onMovePlayed();
     if (engine.isGameOver) premoves.clearAll();
     else premoves.pruneInvalid(engine.board, engine.eliminated);
 
     view.playTone(toneForMove(engine, move, events));
+    if (events.includes('king-capture')) {
+      view.onSystemMessage?.(t('sys.kingCaptured', { player: playerName(owner) }));
+    }
+    if (events.includes('stalemate-freeze')) {
+      view.onSystemMessage?.(t('sys.stalemateFreeze'));
+    }
     if (events.includes('draw')) {
       view.onSystemMessage?.(drawSystemMessage(engine.drawReason));
     }
@@ -631,12 +643,50 @@ export function createGameController({
     gameRecorded = false;
     paused = false;
     clearBoardAndReplay();
-    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy, engine.freezeStalemate, series.getScoringMode());
     view.onSystemMessage?.(t('sys.variantSet', { variant: variantLabel(variant) }));
     render();
     persist();
     network.broadcast();
     maybeTriggerBot();
+    return true;
+  }
+
+  function changeFreezeStalemate(enabled) {
+    if (spectatorMode || !network.isHost()) return false;
+    if (engine.history.length > 0 && !engine.isGameOver) return false;
+    const next = Boolean(enabled);
+    if (engine.freezeStalemate === next) return false;
+    bot.cancel();
+    bot.clearCache?.();
+    promotion.close();
+    engine.reset(engine.variant, { freezeStalemate: next });
+    clock.reset(timeControl);
+    drawVoting.clear();
+    takebackVoting.clear();
+    premoves.clearAll();
+    readyLobby.reset({ keepEnabled: true });
+    gameRecorded = false;
+    paused = false;
+    clearBoardAndReplay();
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy, engine.freezeStalemate, series.getScoringMode());
+    view.onSystemMessage?.(t(next ? 'sys.freezeStalemateOn' : 'sys.freezeStalemateOff'));
+    render();
+    persist();
+    network.broadcast();
+    maybeTriggerBot();
+    return true;
+  }
+
+  function changeSeriesScoringMode(mode) {
+    if (spectatorMode || !network.isHost() || !isValidSeriesScoringMode(mode)) return false;
+    if (series.getScoringMode() === mode) return false;
+    series.setScoringMode(mode);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy, engine.freezeStalemate, series.getScoringMode());
+    view.onSystemMessage?.(t('sys.seriesScoringSet', { mode: t(`series.mode.${mode}`) }));
+    renderStatus();
+    persist();
+    network.broadcast();
     return true;
   }
 
@@ -741,7 +791,7 @@ export function createGameController({
     }
     clock.restore(data);
     clearBoardAndReplay();
-    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy, engine.freezeStalemate, series.getScoringMode());
     board.rotate(seats[engine.turn]?.kind === 'human' ? PLAYERS[engine.turn].rotView : 0);
     view.onSystemMessage?.(t('sys.resumedSaved'));
     render();
@@ -863,7 +913,7 @@ export function createGameController({
     else premoves.pruneInvalid(engine.board, engine.eliminated);
     replay.resetLive();
     board.clearSelection();
-    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy, engine.freezeStalemate, series.getScoringMode());
     const mySeat = seats.findIndex((seat) => seat.kind === 'human' && seat.peerId === network.status().selfId);
     if (mySeat >= 0) board.rotate(PLAYERS[mySeat].rotView);
     render();
@@ -876,6 +926,8 @@ export function createGameController({
     get turn() { return engine.turn; },
     get timeControl() { return timeControl; },
     get aiStrategy() { return aiStrategy; },
+    get freezeStalemate() { return engine.freezeStalemate; },
+    get seriesScoringMode() { return series.getScoringMode(); },
     isSpectator: () => spectatorMode,
     getActionableSeat,
     clearDrawVotes: drawVoting.clear,
@@ -887,7 +939,8 @@ export function createGameController({
     setReplayPly, stepReplay, exitReplay,
     restoreSaved, discardSaved: () => storage?.clear(),
     exportFen, exportPgn, importNotation,
-    buildShareReplayUrl, loadReplayLink, openArchivedGame, exitSpectatorMode, changeVariant,
+    buildShareReplayUrl, loadReplayLink, openArchivedGame, exitSpectatorMode,
+    changeVariant, changeFreezeStalemate, changeSeriesScoringMode,
     onLeaveRoom,
     canMove, canPremove, queuePremove, cancelPremoves, getVisiblePremoves,
     playLocalMove, executeMove, findMove, render, renderStatus, maybeTriggerBot,

@@ -4,7 +4,7 @@ export const TT_UPPER = 2;
 
 const MASK_64 = (1n << 64n) - 1n;
 const PIECE_INDEX = { P: 0, N: 1, B: 2, R: 3, Q: 4, K: 5 };
-const VARIANT_INDEX = { classic: 0, 'dead-obstacles': 1, 'sudden-death': 2 };
+const VARIANT_INDEX = { classic: 0, 'dead-obstacles': 1, 'sudden-death': 2, 'capture-king': 3 };
 
 let seed = 0x9e3779b97f4a7c15n;
 function nextRand64() {
@@ -23,7 +23,8 @@ const TURN_KEYS = Array.from({ length: 3 }, () => nextRand64());
 const ELIM_KEYS = Array.from({ length: 3 }, () => nextRand64());
 const CASTLE_KEYS = Array.from({ length: 6 }, () => nextRand64());
 const EP_KEYS = Array.from({ length: 3 }, () => Array.from({ length: 96 }, () => nextRand64()));
-const VARIANT_KEYS = Array.from({ length: 3 }, () => nextRand64());
+const VARIANT_KEYS = Array.from({ length: 4 }, () => nextRand64());
+const FREEZE_STALEMATE_KEY = nextRand64();
 const PERSPECTIVE_OWNER_KEYS = Array.from({ length: 3 }, () => nextRand64());
 const STRATEGY_INDEX = { paranoid: 0, 'anti-leader': 1, brs: 2 };
 const PERSPECTIVE_STRATEGY_KEYS = Array.from({ length: 3 }, () => nextRand64());
@@ -67,6 +68,7 @@ export function perspectiveHashKey(aiOwner, strategy = 'paranoid') {
 export function computeZobristHash(engine) {
   let h = turnHashKey(engine.turn);
   h ^= variantHashKey(engine.variant);
+  if (engine.freezeStalemate) h ^= FREEZE_STALEMATE_KEY;
 
   for (let sq = 0; sq < 96; sq++) {
     const piece = engine.board[sq];

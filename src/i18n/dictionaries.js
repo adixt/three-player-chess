@@ -428,6 +428,21 @@ const PL = Object.freeze({
   'tutorial.step2Body': 'Przekątne przechodzące przez środek planszy rozgałęziają się na oba przeciwległe sektory tego samego koloru pola. Gońce i hetmany mogą atakować jednocześnie obu przeciwników!',
   'tutorial.step3Title': 'Eliminacja, promocja i sterowanie',
   'tutorial.step3Body': 'Po macie, czasie lub poddaniu figury pokonanego znikają i mogą odsłonić szach lub mat na trzecim graczu. Pionek promuje na 1. linii dowolnego rywala. Na dotyku możesz włączyć potwierdzanie ruchu, a na klawiaturze grać strzałkami i Enterem.',
+
+  'variant.capture-king': 'Polowanie na króla',
+  'topbar.freezeStalemate': 'Zamrożenie przy pacie',
+  'topbar.freezeStalemateTitle': 'W grze 3-osobowej pat zamraża gracza (pomijanie tury) zamiast natychmiastowej eliminacji',
+  'series.modeLabel': 'Punktacja serii:',
+  'series.mode.classic': 'Klasyczna (1 / 0 / 0)',
+  'series.mode.podium': 'Podium (3 / 1 / 0)',
+  'series.mode.bounty': 'Bounty (+0.5 za eliminację)',
+  'series.bounties': '🎯 {count}',
+  'players.stateFrozen': 'Zamrożony (pat)',
+  'sys.freezeStalemateOn': 'Włączono regułę: zamrożenie przy pacie (w 3 os.).',
+  'sys.freezeStalemateOff': 'Wyłączono zamrożenie przy pacie (pat eliminuje w 3 os.).',
+  'sys.stalemateFreeze': 'Pat! Gracz zostaje zamrożony i traci turę.',
+  'sys.kingCaptured': '{player} zbili króla przeciwnika!',
+  'sys.seriesScoringSet': 'Ustawiono punktację serii: {mode}.',
 });
 
 const EN = Object.freeze({
@@ -860,6 +875,21 @@ const EN = Object.freeze({
   'tutorial.step2Body': 'Diagonals passing through the board center split into both opposite sectors of the same square color. Bishops and queens can threaten both rivals at once!',
   'tutorial.step3Title': 'Elimination, promotion & controls',
   'tutorial.step3Body': 'On checkmate, timeout, or resignation the defeated player’s pieces vanish and can uncover checks/mates on the third player. Pawns promote on either rival’s back rank. Enable Confirm move on touch or play with Arrows + Enter on keyboard.',
+
+  'variant.capture-king': 'Capture the King',
+  'topbar.freezeStalemate': 'Freeze on stalemate',
+  'topbar.freezeStalemateTitle': 'In 3-player mode stalemate freezes the player (skips turns) instead of immediate elimination',
+  'series.modeLabel': 'Series scoring:',
+  'series.mode.classic': 'Classic (1 / 0 / 0)',
+  'series.mode.podium': 'Podium (3 / 1 / 0)',
+  'series.mode.bounty': 'Bounty (+0.5 per elimination)',
+  'series.bounties': '🎯 {count}',
+  'players.stateFrozen': 'Frozen (stalemate)',
+  'sys.freezeStalemateOn': 'Enabled rule: freeze on stalemate (3-player mode).',
+  'sys.freezeStalemateOff': 'Disabled freeze on stalemate (stalemate eliminates in 3-player mode).',
+  'sys.stalemateFreeze': 'Stalemate! Player is frozen and skips their turn.',
+  'sys.kingCaptured': '{player} captured an enemy king!',
+  'sys.seriesScoringSet': 'Series scoring mode set to: {mode}.',
 });
 
 export const DICTIONARIES = Object.freeze({ pl: PL, en: EN });

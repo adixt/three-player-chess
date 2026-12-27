@@ -27,7 +27,7 @@ function finishIfSingleSurvivor(engine) {
 function handleNoLegalMoves(engine, alive, events) {
   if (engine.isInCheck(engine.turn)) {
     events.push('mate');
-    engine.eliminatePlayer(engine.turn);
+    engine.eliminatePlayer(engine.turn, { by: engine.lastMove?.owner ?? null, reason: 'mate' });
     if (engine.variant === 'sudden-death') {
       const remaining = alivePlayers(engine.eliminated);
       const attacker = engine.lastMove?.owner;
@@ -41,8 +41,13 @@ function handleNoLegalMoves(engine, alive, events) {
     events.push('stalemate', 'draw');
     return 'ended';
   }
+  if (engine.freezeStalemate) {
+    if (engine.frozen) engine.frozen[engine.turn] = true;
+    events.push('stalemate-freeze');
+    return 'frozen';
+  }
   events.push('stalemate');
-  engine.eliminatePlayer(engine.turn);
+  engine.eliminatePlayer(engine.turn, { by: engine.lastMove?.owner ?? null, reason: 'stalemate' });
   return finishIfSingleSurvivor(engine) ? 'ended' : 'continue';
 }
 
@@ -52,7 +57,7 @@ function resolveDiscoveredMates(engine, alive, events) {
     if (other === engine.turn) continue;
     if (engine.isInCheck(other) && !engine.hasAnyLegalMove(other)) {
       events.push('mate');
-      engine.eliminatePlayer(other);
+      engine.eliminatePlayer(other, { by: null, reason: 'mate' });
       eliminatedAnother = true;
       if (finishIfSingleSurvivor(engine)) return 'ended';
     }
@@ -61,17 +66,29 @@ function resolveDiscoveredMates(engine, alive, events) {
 }
 
 export function advanceTurn(engine, events) {
+  let frozenCount = 0;
   for (let tries = 0; tries < 3; tries++) {
     advanceTurnPointer(engine);
     if (finishIfSingleSurvivor(engine)) return;
 
     const alive = alivePlayers(engine.eliminated);
     if (!engine.hasAnyLegalMove(engine.turn)) {
-      if (handleNoLegalMoves(engine, alive, events) === 'ended') return;
+      const status = handleNoLegalMoves(engine, alive, events);
+      if (status === 'ended') return;
+      if (status === 'frozen') {
+        frozenCount++;
+        if (frozenCount >= alive.length) {
+          engine.drawReason = 'stalemate';
+          events.push('stalemate', 'draw');
+          return;
+        }
+      }
       continue;
     }
 
-    if (events.includes('mate') || events.includes('stalemate')) {
+    if (engine.frozen) engine.frozen[engine.turn] = false;
+
+    if (events.includes('mate') || events.includes('stalemate') || events.includes('king-capture')) {
       const outcome = resolveDiscoveredMates(engine, alive, events);
       if (outcome === 'ended') return;
       if (outcome === 'eliminated') continue;
@@ -90,15 +107,27 @@ export function resolveAfterElimination(engine, eliminatedId, events) {
     advanceTurnPointer(engine);
   }
 
+  let frozenCount = 0;
   for (let tries = 0; tries < 3; tries++) {
     if (finishIfSingleSurvivor(engine)) return;
 
     const alive = alivePlayers(engine.eliminated);
     if (!engine.hasAnyLegalMove(engine.turn)) {
-      if (handleNoLegalMoves(engine, alive, events) === 'ended') return;
+      const status = handleNoLegalMoves(engine, alive, events);
+      if (status === 'ended') return;
+      if (status === 'frozen') {
+        frozenCount++;
+        if (frozenCount >= alive.length) {
+          engine.drawReason = 'stalemate';
+          events.push('stalemate', 'draw');
+          return;
+        }
+      }
       advanceTurnPointer(engine);
       continue;
     }
+
+    if (engine.frozen) engine.frozen[engine.turn] = false;
 
     const outcome = resolveDiscoveredMates(engine, alive, events);
     if (outcome === 'ended') return;

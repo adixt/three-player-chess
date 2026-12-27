@@ -131,6 +131,7 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
   const graph = engine.graph;
   const isSuddenDeath = engine.variant === 'sudden-death';
   const isDeadObstacles = engine.variant === 'dead-obstacles';
+  const isCaptureKing = engine.variant === 'capture-king';
 
   const scores = [0, 0, 0];
   const nonPawnMat = [0, 0, 0];
@@ -173,12 +174,12 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
       setSlot(kingSq, owner, id);
       if (p === owner && r === 0) {
         v += 18;
-        if (isSuddenDeath) {
+        if (isSuddenDeath || isCaptureKing) {
           if (f === 6 || f === 2) v += 35;
           v += countPawnShield(board, owner, f) * 12;
         }
       } else {
-        v += isSuddenDeath ? -52 : -16;
+        v += isSuddenDeath || isCaptureKing ? -52 : -16;
       }
     }
 
@@ -216,7 +217,7 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
 
   const meInCheck = engine.isInCheck(me);
   if (meInCheck) {
-    addScore(scores, me, isSuddenDeath ? -95 : -38);
+    addScore(scores, me, isCaptureKing ? -120 : isSuddenDeath ? -95 : -38);
   }
 
   let bestOpp = -Infinity;
@@ -263,6 +264,7 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
   } else {
     const avgOpp = oppSum / oppCount;
     evalScore = getSlot(scores, me) - (0.65 * bestOpp + 0.35 * avgOpp);
+    if (isCaptureKing && !meInCheck && anyOppInCheck) evalScore += 55;
   }
 
   // Ocena końcówek (mop-up) w pojedynku 1v1 przy wyraźnej przewadze materiałowej
