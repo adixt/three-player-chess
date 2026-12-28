@@ -1,7 +1,29 @@
 import { Chess3Engine } from '../chess/engine.js';
 import { decodeBoard, fromId, yaltaLabel } from '../chess/squares.js';
 import { isValidVariant } from '../chess/variants.js';
+import { makeSearchMove, unmakeSearchMove } from './search-state.js';
 import { evaluateFor, searchBestMove } from './search.js';
+
+export const MOVE_QUALITY_TAGS = Object.freeze(['!!', '!', '?!', '?', '??']);
+
+export function classifyMoveQuality({
+  cpLoss = 0,
+  secondGap = 0,
+  cpGain = 0,
+  isMateOrKingCap = false,
+  isOnlyMove = false,
+} = {}) {
+  if (cpLoss >= 280) return '??';
+  if (cpLoss >= 140) return '?';
+  if (cpLoss >= 65) return '?!';
+  if (cpLoss <= 15 && !isOnlyMove && secondGap >= 220 && (isMateOrKingCap || cpGain >= 180)) {
+    return '!!';
+  }
+  if (cpLoss <= 15 && !isOnlyMove && (secondGap >= 110 || isMateOrKingCap)) {
+    return '!';
+  }
+  return null;
+}
 
 function cloneCaptured(captured) {
   return (captured || [[], [], []]).map((list) => list.map((item) => ({ ...item })));
@@ -179,7 +201,57 @@ export function analyzePosition(engine, { depth = 2, timeMs = 240, qDepth = 2 } 
   };
 }
 
-export function summarizeGameAnalysis(points, history = []) {
+function isSpecialHistoryEntry(entry) {
+  if (!entry) return true;
+  if (Array.isArray(entry.events)) {
+    if (entry.events.includes('resign') || entry.events.includes('timeout') || entry.events.includes('draw')) {
+      return true;
+    }
+  }
+  const n = entry.notation || '';
+  return n.startsWith('poddanie') || n.startsWith('czas (eliminacja)') || n.startsWith('remis (porozumienie)');
+}
+
+function createEmptyPlayerStat(owner) {
+  return {
+    owner,
+    moves: 0,
+    brilliant: 0,
+    good: 0,
+    inaccuracies: 0,
+    mistakes: 0,
+    blunders: 0,
+  };
+}
+
+function incrementTagCount(stat, tag) {
+  switch (tag) {
+    case '!!':
+      stat.brilliant += 1;
+      break;
+    case '!':
+      stat.good += 1;
+      break;
+    case '?!':
+      stat.inaccuracies += 1;
+      break;
+    case '?':
+      stat.mistakes += 1;
+      break;
+    case '??':
+      stat.blunders += 1;
+      break;
+    default:
+      break;
+  }
+}
+
+function extractPromoType(notation) {
+  const m = typeof notation === 'string' ? notation.match(/=([QRBN])/) : null;
+  return m ? m[1] : 'Q';
+}
+
+export function summarizeGameAnalysis(points, history = [], moveQualities = []) {
   const totalPlies = Math.max(0, points.length - 1);
   let turningPoint = null;
   let bestSwingMetric = 0;
@@ -225,7 +297,22 @@ export function summarizeGameAnalysis(points, history = []) {
     }
   }
 
-  return { totalPlies, turningPoint, peakLeader };
+  const playerStats = [
+    createEmptyPlayerStat(0),
+    createEmptyPlayerStat(1),
+    createEmptyPlayerStat(2),
+  ];
+
+  for (let i = 1; i < points.length; i++) {
+    const q = moveQualities?.[i];
+    if (!q) continue;
+    const owner = normalizePlayerIndex(q.owner);
+    const stat = owner === 0 ? playerStats[0] : owner === 1 ? playerStats[1] : playerStats[2];
+    stat.moves += 1;
+    incrementTagCount(stat, q.tag);
+  }
+
+  return { totalPlies, turningPoint, peakLeader, playerStats };
 }
 
 export function analyzeGameTimeline(timeline, graph, history = []) {
@@ -235,6 +322,107 @@ export function analyzeGameTimeline(timeline, graph, history = []) {
     const eval3 = evaluatePosition3(engine);
     return { ply, ...eval3 };
   });
-  const summary = summarizeGameAnalysis(points, history);
-  return { points, summary };
+
+  const moveQualities = [null];
+  const useOnePlyScan = frames.length <= 160;
+
+  for (let i = 1; i < frames.length; i++) {
+    const entry = history[i - 1];
+    if (isSpecialHistoryEntry(entry)) {
+      moveQualities.push(null);
+      continue;
+    }
+
+    const prevFrame = frames[i - 1];
+    const currFrame = frames[i];
+    const prevPt = points[i - 1];
+    const currPt = points[i];
+    const owner = normalizePlayerIndex(entry?.owner ?? prevPt.turn);
+    const cpGainRaw = (currPt.scores[owner] ?? 0) - (prevPt.scores[owner] ?? 0);
+    const prevElimCount = prevPt.eliminated.filter(Boolean).length;
+    const currElimCount = currPt.eliminated.filter(Boolean).length;
+    const events = Array.isArray(entry?.events) ? entry.events : [];
+    const isMateOrKingCap = (
+      events.includes('mate')
+      || events.includes('king-capture')
+      || (entry?.notation || '').includes('#')
+      || currPt.winner === owner
+      || currElimCount > prevElimCount
+    );
+
+    let evaluated = false;
+    if (useOnePlyScan && prevFrame && currFrame?.lastMove) {
+      const prevEngine = engineFromReplayFrame(prevFrame, graph);
+      if (!prevEngine.isGameOver && !prevEngine.eliminated[owner] && prevEngine.turn === owner) {
+        const legalMoves = prevEngine.getAllLegalMoves(owner);
+        if (legalMoves.length > 0) {
+          const playedFrom = currFrame.lastMove.from;
+          const playedTo = currFrame.lastMove.to;
+          const promoType = extractPromoType(entry?.notation);
+          const scores = [];
+          let playedStatic = null;
+
+          for (const mv of legalMoves) {
+            const isPlayed = mv.from === playedFrom && mv.to === playedTo;
+            const mvPromo = mv.isPromo && isPlayed ? promoType : 'Q';
+            const { undo } = makeSearchMove(prevEngine, mv, mvPromo);
+            const sc = evaluateFor(prevEngine, owner);
+            unmakeSearchMove(prevEngine, mv, undo);
+            scores.push(sc);
+            if (isPlayed) playedStatic = sc;
+          }
+
+          if (playedStatic !== null) {
+            scores.sort((a, b) => b - a);
+            const bestNextScore = scores[0];
+            const secondBestScore = scores.length > 1 ? scores[1] : bestNextScore;
+            const isOnlyMove = legalMoves.length <= 1;
+            const effectivePlayed = currPt.winner === owner ? Math.max(playedStatic, bestNextScore) : playedStatic;
+            const cpLoss = Math.max(0, Math.round(bestNextScore - effectivePlayed));
+            const secondGap = Math.max(0, Math.round(bestNextScore - secondBestScore));
+            const tag = classifyMoveQuality({
+              cpLoss,
+              secondGap,
+              cpGain: cpGainRaw,
+              isMateOrKingCap,
+              isOnlyMove,
+            });
+            moveQualities.push({
+              ply: i,
+              owner,
+              tag,
+              cpLoss,
+              cpGain: Math.round(cpGainRaw),
+              secondGap,
+              isBest: cpLoss <= 15,
+            });
+            evaluated = true;
+          }
+        }
+      }
+    }
+
+    if (!evaluated) {
+      const cpLoss = Math.max(0, Math.round(-cpGainRaw));
+      const tag = classifyMoveQuality({
+        cpLoss,
+        secondGap: 0,
+        cpGain: Math.max(0, cpGainRaw),
+        isMateOrKingCap,
+        isOnlyMove: false,
+      });
+      moveQualities.push({
+        ply: i,
+        owner,
+        tag,
+        cpLoss,
+        cpGain: Math.round(cpGainRaw),
+        secondGap: 0,
+        isBest: cpLoss <= 15,
+      });
+    }
+  }
+
+  const summary = summarizeGameAnalysis(points, history, moveQualities);
+  return { points, summary, moveQualities };
 }

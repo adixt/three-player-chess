@@ -20,7 +20,15 @@ import {
 import { createPremoveQueue } from './premove.js';
 import { createReadyLobby } from './ready-lobby.js';
 import { createReplayState } from './replay-state.js';
-import { botSeat, humanSeat, localSeats, rotateSeats } from './seats.js';
+import {
+  botSeat,
+  humanSeat,
+  localSeats,
+  normalizeAILevel,
+  resolveSeatAILevel,
+  resolveSeatAIStrategy,
+  rotateSeats,
+} from './seats.js';
 import { createSeriesTracker, isValidSeriesScoringMode } from './series.js';
 import { createTakebackVoting } from './takeback-voting.js';
 
@@ -45,6 +53,7 @@ export function createGameController({
     engine,
     getSeats: () => seats,
     evaluatePosition,
+    getBotStrategy: (seatId) => resolveSeatAIStrategy(seats[seatId], aiStrategy, isValidAIStrategy),
     onSystemMessage: (msg) => view.onSystemMessage?.(msg),
   });
   const takebackVoting = createTakebackVoting({
@@ -60,7 +69,7 @@ export function createGameController({
 
   function playerDisplayNames() {
     return seats.map((seat, i) =>
-      seat.kind === 'ai' ? t('ai.botShort', { level: aiLevel }) : seat.nick || playerName(i)
+      seat.kind === 'ai' ? t('ai.botShort', { level: resolveSeatAILevel(seat, aiLevel) }) : seat.nick || playerName(i)
     );
   }
 
@@ -334,7 +343,9 @@ export function createGameController({
     ) {
       return;
     }
-    bot.schedule(owner, { ...AI_LEVELS[aiLevel], strategy: aiStrategy });
+    const seatLevel = resolveSeatAILevel(seats[owner], aiLevel);
+    const seatStrategy = resolveSeatAIStrategy(seats[owner], aiStrategy, isValidAIStrategy);
+    bot.schedule(owner, { ...AI_LEVELS[seatLevel], strategy: seatStrategy });
     renderStatus();
   }
 
@@ -608,7 +619,51 @@ export function createGameController({
     if (!network.isHost() || !isValidAIStrategy(strategy)) return false;
     if (aiStrategy === strategy) return false;
     aiStrategy = strategy;
-    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy);
+    view.syncControls(aiLevel, timeControl, engine.variant, aiStrategy, engine.freezeStalemate, series.getScoringMode());
+    renderStatus();
+    persist();
+    network.broadcast();
+    return true;
+  }
+
+  function changeSeatAI(seatId, { level, strategy } = {}) {
+    if (spectatorMode || !network.isHost()) return false;
+    if (seatId !== 0 && seatId !== 1 && seatId !== 2) return false;
+    const seat = seats[seatId];
+    if (!seat || seat.kind !== 'ai') return false;
+
+    const nextSeat = { ...seat };
+    let changed = false;
+
+    if (level !== undefined) {
+      if (level === null) {
+        if (nextSeat.aiLevel !== undefined) {
+          delete nextSeat.aiLevel;
+          changed = true;
+        }
+      } else {
+        const normalized = normalizeAILevel(level);
+        if (normalized !== null && nextSeat.aiLevel !== normalized) {
+          nextSeat.aiLevel = normalized;
+          changed = true;
+        }
+      }
+    }
+
+    if (strategy !== undefined) {
+      if (strategy === null) {
+        if (nextSeat.aiStrategy !== undefined) {
+          delete nextSeat.aiStrategy;
+          changed = true;
+        }
+      } else if (isValidAIStrategy(strategy) && nextSeat.aiStrategy !== strategy) {
+        nextSeat.aiStrategy = strategy;
+        changed = true;
+      }
+    }
+
+    if (!changed) return false;
+    seats[seatId] = nextSeat;
     renderStatus();
     persist();
     network.broadcast();
@@ -949,6 +1004,6 @@ export function createGameController({
     voteTakeback, handleTakebackPeer,
     setReadyLobbyEnabled, toggleReady, toggleReadyLocal, handleReadyPeer,
     getClockSyncPayload, applyClockSync,
-    reset, resetSeries, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, changeAIStrategy, togglePause, serialize, sync,
+    reset, resetSeries, rematch, undo, toggleSeat, changeTimeControl, changeAILevel, changeAIStrategy, changeSeatAI, togglePause, serialize, sync,
   };
 }

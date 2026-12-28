@@ -115,6 +115,26 @@ export function createEvalChart({ container, svg, summaryEl, onSelectPly }) {
       ? `<button type="button" class="btn btn-xs" data-jump-ply="0">${t('eval.fromStart')}</button>`
       : '';
 
+    const playerStats = Array.isArray(summary?.playerStats) ? summary.playerStats : [];
+    const hasQualityStats = playerStats.some((s) => s.moves > 0);
+    const qualityGridHtml = hasQualityStats
+      ? `
+      <div class="summary-quality-grid" aria-label="${escapeHtml(t('eval.errorsSummary'))}">
+        ${playerStats.map((s) => `
+          <div class="sq-row" data-quality-player="${s.owner}">
+            <span class="sq-player"><span class="swatch p${s.owner}"></span>${playerShort(s.owner)}</span>
+            <span class="sq-counts">
+              <span class="sq-pill mq-brilliant" title="${escapeHtml(t('eval.qualityBrilliant'))}">!! ${s.brilliant}</span>
+              <span class="sq-pill mq-good" title="${escapeHtml(t('eval.qualityGood'))}">! ${s.good}</span>
+              <span class="sq-pill mq-inaccuracy" title="${escapeHtml(t('eval.qualityInaccuracy'))}">?! ${s.inaccuracies}</span>
+              <span class="sq-pill mq-mistake" title="${escapeHtml(t('eval.qualityMistake'))}">? ${s.mistakes}</span>
+              <span class="sq-pill mq-blunder" title="${escapeHtml(t('eval.qualityBlunder'))}">?? ${s.blunders}</span>
+            </span>
+          </div>
+        `).join('')}
+      </div>`
+      : '';
+
     summaryEl.innerHTML = `
       <div class="summary-meta">
         <span><strong>${escapeHtml(outcomeText(engine))}</strong> • ${escapeHtml(formatMoveCount(moves))}</span>
@@ -127,6 +147,7 @@ export function createEvalChart({ container, svg, summaryEl, onSelectPly }) {
         ${turningHtml}
         ${replayFromStartHtml}
       </div>
+      ${qualityGridHtml}
     `;
     summaryEl.querySelectorAll('[data-jump-ply]').forEach((btn) => {
       btn.addEventListener('click', () => onSelectPly?.(Number(btn.dataset.jumpPly)));

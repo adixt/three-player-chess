@@ -2,6 +2,28 @@ export const openSeat = () => ({ kind: 'open', peerId: null, nick: '' });
 export const humanSeat = (peerId, nick) => ({ kind: 'human', peerId, nick });
 export const botSeat = () => ({ kind: 'ai', peerId: null, nick: 'Bot AI' });
 
+export function normalizeAILevel(level) {
+  const n = Number(level);
+  if (!Number.isFinite(n)) return null;
+  const rounded = Math.round(n);
+  return rounded >= 1 && rounded <= 8 ? rounded : null;
+}
+
+export function resolveSeatAILevel(seat, fallbackLevel = 4) {
+  return normalizeAILevel(seat?.aiLevel) ?? normalizeAILevel(fallbackLevel) ?? 4;
+}
+
+export function resolveSeatAIStrategy(seat, fallbackStrategy = 'paranoid', isValid = null) {
+  const candidate = seat?.aiStrategy;
+  if (typeof candidate === 'string' && (!isValid || isValid(candidate))) {
+    return candidate;
+  }
+  if (typeof fallbackStrategy === 'string' && (!isValid || isValid(fallbackStrategy))) {
+    return fallbackStrategy;
+  }
+  return 'paranoid';
+}
+
 export function localSeats(nick) {
   return [humanSeat('local', nick), botSeat(), botSeat()];
 }

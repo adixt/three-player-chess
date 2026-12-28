@@ -1,4 +1,5 @@
 import { playerName, playerShort, t } from '../i18n/i18n.js';
+import { resolveSeatAILevel } from './seats.js';
 
 export const SERIES_SCORING_MODES = ['classic', 'podium', 'bounty'];
 
@@ -29,7 +30,7 @@ function emptyState(scoringMode = 'classic') {
 
 function baseSeatName(seat, seatIdx, aiLevel) {
   if (!seat) return playerName(seatIdx) || `Gracz ${seatIdx + 1}`;
-  if (seat.kind === 'ai') return t('ai.botShort', { level: aiLevel ?? 4 });
+  if (seat.kind === 'ai') return t('ai.botShort', { level: resolveSeatAILevel(seat, aiLevel) });
   if (seat.kind === 'open') return t('status.openSeat');
   return seat.nick?.trim() || playerName(seatIdx) || `Gracz ${seatIdx + 1}`;
 }

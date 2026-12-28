@@ -45,17 +45,70 @@ function sectorMoves(owner) {
 
 const BOOK_BY_OWNER = [sectorMoves(0), sectorMoves(1), sectorMoves(2)];
 
+const PIECE_VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+
+function isHangingOrUnderAttack(engine, aiOwner, sq, piece) {
+  if (!engine.isSquareAttackedByAnyOpponent(sq, aiOwner)) return false;
+  const defended = engine.isSquareAttackedBy(sq, aiOwner);
+  if (!defended) return true;
+  if (piece.type === 'Q' || piece.type === 'R') {
+    for (let from = 0; from < 96; from++) {
+      const att = engine.board[from];
+      if (!att || att.owner === aiOwner || att.owner >= 3 || engine.eliminated[att.owner]) continue;
+      if ((PIECE_VAL[att.type] || 0) >= (PIECE_VAL[piece.type] || 0)) continue;
+      const moves = engine.generatePseudoMoves(from);
+      if (moves.some((m) => m.to === sq)) return true;
+    }
+  }
+  return false;
+}
+
+function hasUrgentOpeningTactic(engine, aiOwner) {
+  for (let sq = 0; sq < 96; sq++) {
+    const p = engine.board[sq];
+    if (!p || p.owner !== aiOwner) continue;
+    if ((p.type === 'Q' || p.type === 'R' || p.type === 'B' || p.type === 'N')
+      && isHangingOrUnderAttack(engine, aiOwner, sq, p)) {
+      return true;
+    }
+  }
+
+  const legal = engine.getAllLegalMoves(aiOwner);
+  for (const mv of legal) {
+    const victim = engine.board[mv.to];
+    if (victim && victim.owner !== aiOwner && victim.owner < 3 && (victim.type === 'Q' || victim.type === 'K')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function leavesMajorHanging(engine, aiOwner) {
+  for (let sq = 0; sq < 96; sq++) {
+    const p = engine.board[sq];
+    if (!p || p.owner !== aiOwner) continue;
+    if (p.type === 'Q' || p.type === 'R') {
+      if (engine.isSquareAttackedByAnyOpponent(sq, aiOwner) && !engine.isSquareAttackedBy(sq, aiOwner)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function isSafeBookMove(engine, aiOwner, mv, piece) {
-  if (!piece || piece.type === 'P' || mv.castle) return true;
-  if (mv.isCapture) return true;
+  if (!piece || mv.castle || mv.isCapture) return true;
   const prevFrom = engine.board[mv.from];
   const prevTo = engine.board[mv.to];
   engine.board[mv.to] = prevFrom;
   engine.board[mv.from] = null;
   const attacked = engine.isSquareAttackedByAnyOpponent(mv.to, aiOwner);
+  const defended = engine.isSquareAttackedBy(mv.to, aiOwner);
+  const targetUnsafe = piece.type === 'P' ? (attacked && !defended) : attacked;
+  const uncoveredMajor = !targetUnsafe && leavesMajorHanging(engine, aiOwner);
   engine.board[mv.from] = prevFrom;
   engine.board[mv.to] = prevTo;
-  return !attacked;
+  return !targetUnsafe && !uncoveredMajor;
 }
 
 export function pickOpeningMove(engine, aiOwner, rng = Math.random) {
@@ -65,6 +118,7 @@ export function pickOpeningMove(engine, aiOwner, rng = Math.random) {
   if (plies >= 12) return null;
   if (engine.eliminated.some(Boolean)) return null;
   if (engine.isInCheck(aiOwner)) return null;
+  if (hasUrgentOpeningTactic(engine, aiOwner)) return null;
 
   const ownerBook = aiOwner === 0 ? BOOK_BY_OWNER[0] : aiOwner === 1 ? BOOK_BY_OWNER[1] : BOOK_BY_OWNER[2];
   let pool;

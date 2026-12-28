@@ -258,6 +258,7 @@ const analyzer = createAnalyzer({
       curPly: lastChartPly,
       engine,
     });
+    game.render();
   },
 });
 
@@ -408,6 +409,7 @@ const gamePanel = createGamePanel({
   moveCountEl: byId('moveCount'),
   onToggleSeat: (id) => game.toggleSeat(id, roomPanel.getNick()),
   onSeatAction: (id, action) => online.requestSeatChange(id, action),
+  onSeatAIChange: (id, cfg) => game.changeSeatAI(id, cfg),
   onDrawVote: (id) => online.requestDraw('accept', id),
   onDeclineDraw: () => online.requestDraw('decline'),
   onTakebackVote: (action) => online.requestTakeback(action),
@@ -481,7 +483,9 @@ const game = createGameController({
       const room = online.status();
       const isHost = online.isHost();
       const isSeated = !room.online || state.seats.some((s) => s.kind === 'human' && s.peerId === room.selfId);
-      gamePanel.render({ ...state, room, isHost, nick: roomPanel.getNick() });
+      const analysisActive = state.replayPly !== null || state.engine.isGameOver || state.spectatorMode;
+      const moveQualities = analysisActive ? (lastGameAnalysis?.moveQualities || null) : null;
+      gamePanel.render({ ...state, room, isHost, nick: roomPanel.getNick(), moveQualities });
       roomPanel.render(room, isHost, {
         isSeated,
         spectatorMode: state.spectatorMode,

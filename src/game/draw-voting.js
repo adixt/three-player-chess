@@ -1,6 +1,18 @@
 import { playerName, t } from '../i18n/i18n.js';
 
-export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemMessage }) {
+export const DRAW_DECLINE_THRESHOLDS = {
+  paranoid: 150,
+  'anti-leader': 120,
+  brs: 180,
+};
+
+export function createDrawVoting({
+  engine,
+  getSeats,
+  evaluatePosition,
+  getBotStrategy = () => 'paranoid',
+  onSystemMessage,
+}) {
   let votes = [false, false, false];
 
   function clear() {
@@ -44,7 +56,11 @@ export function createDrawVoting({ engine, getSeats, evaluatePosition, onSystemM
     if (aliveHumans.length === 0 || !aliveHumans.every((i) => votes[i])) return false;
 
     for (const botId of aliveByKind('ai')) {
-      if (evaluatePosition(engine, botId) > 150) {
+      const strategy = getBotStrategy(botId) || 'paranoid';
+      const threshold = Object.hasOwn(DRAW_DECLINE_THRESHOLDS, strategy)
+        ? DRAW_DECLINE_THRESHOLDS[strategy]
+        : 150;
+      if (evaluatePosition(engine, botId, { strategy }) > threshold) {
         clear();
         onSystemMessage?.(t('drawVote.botDeclined', { player: playerName(botId) }));
         return false;

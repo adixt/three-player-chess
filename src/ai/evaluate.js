@@ -117,6 +117,45 @@ function countImmediateDeadBlocks(board, graph, sq, type) {
   return blocked;
 }
 
+function countPieceMobility(board, graph, sq, type, owner) {
+  if (!graph) return 0;
+  let count = 0;
+  if (type === 'N') {
+    for (const dst of graph.knightMoves[sq]) {
+      const p = board[dst];
+      if (!p || p.owner !== owner) count++;
+    }
+    return count;
+  }
+  if (type === 'R' || type === 'Q') {
+    for (const ray of graph.orthoRays[sq]) {
+      for (const dst of ray) {
+        const p = board[dst];
+        if (!p) {
+          count++;
+        } else {
+          if (p.owner !== owner) count++;
+          break;
+        }
+      }
+    }
+  }
+  if (type === 'B' || type === 'Q') {
+    for (const ray of graph.diagRays[sq]) {
+      for (const dst of ray) {
+        const p = board[dst];
+        if (!p) {
+          count++;
+        } else {
+          if (p.owner !== owner) count++;
+          break;
+        }
+      }
+    }
+  }
+  return count;
+}
+
 const PIECE_VALUES = { P: 100, N: 310, B: 335, R: 510, Q: 930, K: 0 };
 
 export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
@@ -132,11 +171,13 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
   const isSuddenDeath = engine.variant === 'sudden-death';
   const isDeadObstacles = engine.variant === 'dead-obstacles';
   const isCaptureKing = engine.variant === 'capture-king';
+  const highKingRisk = isSuddenDeath || isCaptureKing;
 
   const scores = [0, 0, 0];
   const nonPawnMat = [0, 0, 0];
   const kingSq = [-1, -1, -1];
   const knightCounts = [0, 0, 0];
+  const bishopCounts = [0, 0, 0];
   let deadCount = 0;
   let totalNonPawn = 0;
 
@@ -165,22 +206,19 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
       v += progress * 14 + centerFile * 4;
     } else if (piece.type === 'N') {
       v += r * 7 + centerFile * 6;
+      v += Math.min(10, countPieceMobility(board, graph, id, 'N', owner)) * 3;
       addScore(knightCounts, owner, 1);
     } else if (piece.type === 'B') {
       v += r * 7 + centerFile * 6;
+      v += Math.min(14, countPieceMobility(board, graph, id, 'B', owner)) * 3.5;
+      addScore(bishopCounts, owner, 1);
+    } else if (piece.type === 'R') {
+      v += Math.min(14, countPieceMobility(board, graph, id, 'R', owner)) * 2;
     } else if (piece.type === 'Q') {
       v += r * 4 + centerFile * 3;
+      v += Math.min(22, countPieceMobility(board, graph, id, 'Q', owner)) * 1.2;
     } else if (piece.type === 'K') {
       setSlot(kingSq, owner, id);
-      if (p === owner && r === 0) {
-        v += 18;
-        if (isSuddenDeath || isCaptureKing) {
-          if (f === 6 || f === 2) v += 35;
-          v += countPawnShield(board, owner, f) * 12;
-        }
-      } else {
-        v += isSuddenDeath || isCaptureKing ? -52 : -16;
-      }
     }
 
     if (isDeadObstacles && (piece.type === 'B' || piece.type === 'R' || piece.type === 'Q')) {
@@ -188,6 +226,29 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
     }
 
     addScore(scores, owner, v);
+  }
+
+  // Para gońców i bezpieczeństwo króla we wszystkich wariantach
+  const isEndgame = totalNonPawn <= 1200;
+  for (const owner of [0, 1, 2]) {
+    if (engine.eliminated[owner]) continue;
+    if (getSlot(bishopCounts, owner) >= 2) {
+      addScore(scores, owner, 32);
+    }
+    const kSq = getSlot(kingSq, owner);
+    if (kSq >= 0) {
+      const { p, f, r } = fromId(kSq);
+      if (!isEndgame) {
+        if (p === owner && r === 0) {
+          let safety = 18;
+          if (f === 6 || f === 2) safety += highKingRisk ? 35 : 22;
+          safety += countPawnShield(board, owner, f) * (highKingRisk ? 12 : 8);
+          addScore(scores, owner, safety);
+        } else {
+          addScore(scores, owner, highKingRisk ? -52 : -24);
+        }
+      }
+    }
   }
 
   // Wariant Martwe przeszkody: skoczki zyskują wartość, bo przeskakują martwe piony
@@ -204,7 +265,7 @@ export function evaluateFor(engine, me, { strategy = 'paranoid' } = {}) {
   }
 
   // Bonus za zaawansowanie pionów w końcówce (mało figur na planszy)
-  if (totalNonPawn <= 1200) {
+  if (isEndgame) {
     for (let id = 0; id < 96; id++) {
       const piece = board[id];
       if (!piece || piece.type !== 'P') continue;
