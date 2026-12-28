@@ -38,7 +38,7 @@ export function createGamePanel({
   replayStartBtn, replayPrevBtn, replayNextBtn, replayEndBtn, shareReplayBtn,
   undoBtn, resetBtn, timeControlSelect, customTimeBtn, variantSelect, freezeStalemateToggle, seriesScoringSelect,
   aiLevelSlider, aiLevelLabel, aiStrategySelect, pauseBtn,
-  onToggleSeat, onSeatAction, onDrawVote, onDeclineDraw,
+  onToggleSeat, onSeatAction, onSeatAIChange, onDrawVote, onDeclineDraw,
   onTakebackVote, onDeclineTakeback, onToggleReady, onCancelPremove,
   onSelectPly, onResetSeries,
 }) {
@@ -51,6 +51,7 @@ export function createGamePanel({
       actionSeat: rawState.actionSeat ?? -1,
       mySeat: rawState.mySeat ?? -1,
       spectatorMode: !!rawState.spectatorMode,
+      moveQualities: rawState.moveQualities || null,
     };
 
     if (spectatorBar) {
@@ -59,7 +60,7 @@ export function createGamePanel({
     renderStatusBanner(statusBanner, state);
     renderMobileClocks(mobileClockBar, state);
     renderPremoveBanner({ premoveBanner }, state.premoves, { onCancelPremove });
-    renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction });
+    renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction, onSeatAIChange });
     renderReadyLobbyBar({ readyLobbyBar }, state, { onToggleReady });
     renderTakebackControls(
       { takebackOfferBar, undoBtn },

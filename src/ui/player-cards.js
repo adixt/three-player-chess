@@ -1,5 +1,7 @@
+import { isValidAIStrategy, VALID_AI_STRATEGIES } from '../ai/evaluate.js';
 import { PLAYERS } from '../chess/players.js';
 import { formatClock } from '../game/chess-clock.js';
+import { resolveSeatAILevel, resolveSeatAIStrategy } from '../game/seats.js';
 import { playerName, t } from '../i18n/i18n.js';
 import { escapeHtml } from './escape-html.js';
 import { PIECE_SVG } from './piece-icons.js';
@@ -36,6 +38,35 @@ function formatSeatControls(id, seat, room, isHost) {
   return html;
 }
 
+function formatSeatAIConfig(id, seat, aiLevel, aiStrategy, canEdit) {
+  if (seat.kind !== 'ai') return '';
+  const level = resolveSeatAILevel(seat, aiLevel);
+  const strategy = resolveSeatAIStrategy(seat, aiStrategy, isValidAIStrategy);
+  const stratLabel = t(`ai.strategyShort.${strategy}`);
+
+  if (!canEdit) {
+    return `<div class="seat-ai-badge" data-seat-ai-badge="${id}">${escapeHtml(t('ai.botShort', { level }))} • ${escapeHtml(stratLabel)}</div>`;
+  }
+
+  const levelOptions = [1, 2, 3, 4, 5, 6, 7, 8]
+    .map((lv) => `<option value="${lv}"${lv === level ? ' selected' : ''}>${lv}</option>`)
+    .join('');
+  const stratOptions = [...VALID_AI_STRATEGIES]
+    .map((st) => `<option value="${st}"${st === strategy ? ' selected' : ''}>${escapeHtml(t(`ai.strategyShort.${st}`))}</option>`)
+    .join('');
+
+  return `
+    <div class="seat-ai-config">
+      <select class="seat-ai-level" data-seat-ai-level="${id}" aria-label="${escapeHtml(t('ai.seatLevelAria', { player: playerName(id) }))}">
+        ${levelOptions}
+      </select>
+      <select class="seat-ai-strategy" data-seat-ai-strategy="${id}" aria-label="${escapeHtml(t('ai.seatStrategyAria', { player: playerName(id) }))}">
+        ${stratOptions}
+      </select>
+    </div>
+  `;
+}
+
 function formatMaterialDiff(id, view, mats) {
   if (view.eliminated[id]) return '';
   let bestOther = 0;
@@ -65,12 +96,13 @@ function resolveStateLabel(id, view, isActive, inCheck, isFrozen, replayPly, aiT
   return t('players.stateWait');
 }
 
-export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction }) {
+export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatAction, onSeatAIChange }) {
   const {
-    engine, displayState: view, replayPly, seats, room, isHost, nick,
-    paused, aiThinking, aiLevel, baseTimeSec, clocksMs, clockActive, readyLobby,
+    engine, displayState: view, replayPly, seats, room, isHost, nick, spectatorMode,
+    paused, aiThinking, aiLevel, aiStrategy = 'paranoid', baseTimeSec, clocksMs, clockActive, readyLobby,
   } = state;
   const mats = materialTotals(view.board);
+  const canEditAI = Boolean(isHost && !spectatorMode);
   playersList.innerHTML = '';
 
   for (const pl of PLAYERS) {
@@ -83,8 +115,9 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
     const card = document.createElement('div');
     card.className = `player-card${isActive ? ' active' : ''}${isElim ? ' eliminated' : ''}${isFrozen ? ' frozen' : ''}`;
 
+    const effectiveLevel = resolveSeatAILevel(seat, aiLevel);
     const displayNick = seat.kind === 'ai'
-      ? t('ai.botShort', { level: aiLevel })
+      ? t('ai.botShort', { level: effectiveLevel })
       : seat.peerId
         ? seat.peerId === room.selfId && room.online
           ? t('players.you', { nick })
@@ -111,6 +144,7 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
         <span class="player-state${inCheck ? ' check' : ''}${isFrozen ? ' frozen' : ''}">${resolveStateLabel(id, view, isActive, inCheck, isFrozen, replayPly, aiThinking, seat, readyLobby)}</span>
         <div class="seat-controls">${formatSeatControls(id, seat, room, isHost)}</div>
       </div>
+      ${formatSeatAIConfig(id, seat, aiLevel, aiStrategy, canEditAI)}
       <div class="player-material">
         <div class="captured-strip">${capsHtml}</div>
         <div class="mat-score">${t('players.points', { count: mats[id] })}${formatMaterialDiff(id, view, mats)}</div>
@@ -130,5 +164,11 @@ export function renderPlayerCards(playersList, state, { onToggleSeat, onSeatActi
   });
   playersList.querySelectorAll('[data-host-bot]').forEach((btn) => {
     btn.addEventListener('click', () => onSeatAction(Number(btn.dataset.hostBot), 'toggleBot'));
+  });
+  playersList.querySelectorAll('[data-seat-ai-level]').forEach((sel) => {
+    sel.addEventListener('change', () => onSeatAIChange?.(Number(sel.dataset.seatAiLevel), { level: Number(sel.value) }));
+  });
+  playersList.querySelectorAll('[data-seat-ai-strategy]').forEach((sel) => {
+    sel.addEventListener('change', () => onSeatAIChange?.(Number(sel.dataset.seatAiStrategy), { strategy: sel.value }));
   });
 }

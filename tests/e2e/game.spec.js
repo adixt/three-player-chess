@@ -1061,3 +1061,61 @@ test('capture-king variant and freezeStalemate toggle lock mid-game and unlock a
   await page.locator('#freezeStalemateToggle').uncheck();
   await expect(page.locator('#freezeStalemateToggle')).not.toBeChecked();
 });
+
+test('per-seat AI selectors configure bots independently, survive move and reload, and localize in EN', async ({ browser }) => {
+  const enContext = await browser.newContext({ locale: 'en-US', reducedMotion: 'reduce' });
+  const page = await enContext.newPage();
+  await page.goto('./');
+
+  const lvl1 = page.locator('[data-seat-ai-level="1"]');
+  const str1 = page.locator('[data-seat-ai-strategy="1"]');
+  const lvl2 = page.locator('[data-seat-ai-level="2"]');
+  const str2 = page.locator('[data-seat-ai-strategy="2"]');
+
+  await expect(lvl1).toBeVisible();
+  await expect(str1).toHaveAttribute('aria-label', 'Bot strategy for Black');
+  await lvl1.selectOption('3');
+  await str1.selectOption('brs');
+  await lvl2.selectOption('2');
+  await str2.selectOption('anti-leader');
+
+  await expect(lvl1).toHaveValue('3');
+  await expect(str1).toHaveValue('brs');
+  await expect(lvl2).toHaveValue('2');
+  await expect(str2).toHaveValue('anti-leader');
+  await expect(page.locator('.player-card').nth(1)).toContainText('lvl 3');
+  await expect(page.locator('.player-card').nth(2)).toContainText('lvl 2');
+
+  // Play a move (saves state), pause immediately, reload and resume to confirm per-seat AI persists
+  await page.locator('#autoRotateToggle').uncheck();
+  await clickSquare(page, 12);
+  await clickSquare(page, 20);
+  await expect(page.locator('#moveCount')).toHaveText('3 moves', { timeout: 15_000 });
+  await expect(page.locator('#statusBanner')).toContainText('Turn: White');
+
+  await page.reload();
+  await expect(page.locator('#resumeModal')).toBeVisible();
+  await page.locator('#resumeGameBtn').click();
+  await expect(page.locator('[data-seat-ai-level="1"]')).toHaveValue('3');
+  await expect(page.locator('[data-seat-ai-strategy="1"]')).toHaveValue('brs');
+  await expect(page.locator('[data-seat-ai-level="2"]')).toHaveValue('2');
+  await expect(page.locator('[data-seat-ai-strategy="2"]')).toHaveValue('anti-leader');
+  await enContext.close();
+});
+
+test('finished game replay displays move quality tags in history and per-player error grid in summary', async ({ page }) => {
+  await useHumanSeats(page);
+  await clickSquare(page, 12); // e2
+  await clickSquare(page, 28); // e4
+  await expect(page.locator('#moveHistory li').first()).toHaveText('1. B e2-e4');
+  // Live play must NOT render move quality badges
+  await expect(page.locator('#moveHistory .move-quality')).toHaveCount(0);
+
+  await page.locator('#resignBtn').click();
+  await page.locator('#resignBtn').click();
+
+  await expect(page.locator('#evalChartPanel')).toBeVisible();
+  await expect(page.locator('#postGameSummary .summary-quality-grid')).toBeVisible();
+  await expect(page.locator('#postGameSummary .sq-row')).toHaveCount(3);
+  await expect(page.locator('#postGameSummary [data-quality-player="0"]')).toBeVisible();
+});

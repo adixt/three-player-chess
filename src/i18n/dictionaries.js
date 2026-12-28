@@ -443,6 +443,18 @@ const PL = Object.freeze({
   'sys.stalemateFreeze': 'Pat! Gracz zostaje zamrożony i traci turę.',
   'sys.kingCaptured': '{player} zbili króla przeciwnika!',
   'sys.seriesScoringSet': 'Ustawiono punktację serii: {mode}.',
+  'ai.seatLevelAria': 'Poziom bota dla gracza {player}',
+  'ai.seatStrategyAria': 'Strategia bota dla gracza {player}',
+  'ai.strategyShort.paranoid': 'Paranoid',
+  'ai.strategyShort.anti-leader': 'Anty-lider',
+  'ai.strategyShort.brs': 'BRS',
+  'eval.qualityTitle': 'Jakość ruchów',
+  'eval.qualityBrilliant': 'Świetny ruch',
+  'eval.qualityGood': 'Dobry ruch',
+  'eval.qualityInaccuracy': 'Niedokładność',
+  'eval.qualityMistake': 'Błąd',
+  'eval.qualityBlunder': 'Poważny błąd',
+  'eval.errorsSummary': 'Błędy i perełki',
 });
 
 const EN = Object.freeze({
@@ -890,6 +902,18 @@ const EN = Object.freeze({
   'sys.stalemateFreeze': 'Stalemate! Player is frozen and skips their turn.',
   'sys.kingCaptured': '{player} captured an enemy king!',
   'sys.seriesScoringSet': 'Series scoring mode set to: {mode}.',
+  'ai.seatLevelAria': 'Bot level for {player}',
+  'ai.seatStrategyAria': 'Bot strategy for {player}',
+  'ai.strategyShort.paranoid': 'Paranoid',
+  'ai.strategyShort.anti-leader': 'Anti-leader',
+  'ai.strategyShort.brs': 'BRS',
+  'eval.qualityTitle': 'Move quality',
+  'eval.qualityBrilliant': 'Brilliant move',
+  'eval.qualityGood': 'Good move',
+  'eval.qualityInaccuracy': 'Inaccuracy',
+  'eval.qualityMistake': 'Mistake',
+  'eval.qualityBlunder': 'Blunder',
+  'eval.errorsSummary': 'Errors & highlights',
 });
 
 export const DICTIONARIES = Object.freeze({ pl: PL, en: EN });
